@@ -2,6 +2,32 @@
 
 All notable changes to atlcli will be documented in this file.
 
+## [2026.12.101] - 2026-12-21
+
+### Bug Fixes
+
+- **confluence:** Keep links to other pages through markdown, and take page URLs in docs and export ([b7f6ef2](https://github.com/agile-lab-dev/atlcli/commit/b7f6ef2cd26f30aa0ba5af5cb623c26aab8915fb))
+
+### Features
+
+- **confluence:** Open page and comment URLs in the CLI and TUI ([2f470e6](https://github.com/agile-lab-dev/atlcli/commit/2f470e65545041889e148f3f1ab3e959a1bf9171))
+- **confluence:** Support the Narva Mermaid macro ([f76f21b](https://github.com/agile-lab-dev/atlcli/commit/f76f21be1f5bf841e8b068ec2b6a0695faa10796))
+- **confluence:** Let a synced folder choose the Mermaid macro ([96166e7](https://github.com/agile-lab-dev/atlcli/commit/96166e7c2ceb17efa77d7e21327d8c11f45ce07b))
+
+### Miscellaneous
+
+- **confluence:** Update API closure classification ([22b8384](https://github.com/agile-lab-dev/atlcli/commit/22b8384cf9e7612ce5f2b9325b067fb9c059a082))
+
+### New Contributors
+
+- [@tmnd1991](https://github.com/tmnd1991) (Antonio Murgia) - chore(release): release from the agile-lab-dev fork (#1)
+
+### Thanks
+
+A big thank you to everyone who helped shape this release 🙏
+
+- [@tmnd1991](https://github.com/tmnd1991) — PRs #1, #2
+
 ## [2026.11.3] - 2026-11-10
 
 2026.11.2 was tagged but never published: a release-only Windows canary failed on a path check that read a file on another drive as inside the build output. Everything it contained ships in this release.

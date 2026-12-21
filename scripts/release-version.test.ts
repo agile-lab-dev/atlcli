@@ -4,27 +4,29 @@ import { assertCalverVersion, nextCalverVersion, previousStableTag } from "./rel
 const OCTOBER = new Date("2026-10-14T12:00:00Z");
 
 describe("product CalVer", () => {
-  test("starts at one and never reuses gaps or reserved tags", () => {
-    expect(nextCalverVersion("0.17.2", [], OCTOBER)).toBe("2026.10.1");
+  test("starts at 101, above upstream counters, and never reuses gaps or reserved tags", () => {
+    expect(nextCalverVersion("0.17.2", [], OCTOBER)).toBe("2026.10.101");
     expect(nextCalverVersion("2026.10.2", ["v2026.10.2", "v2026.10.10"], OCTOBER))
-      .toBe("2026.10.11");
+      .toBe("2026.10.101");
+    expect(nextCalverVersion("2026.10.102", ["v2026.10.3", "v2026.10.102", "v2026.10.110"], OCTOBER))
+      .toBe("2026.10.111");
   });
 
   test("resets the counter at month and year boundaries", () => {
-    expect(nextCalverVersion("2026.9.12", ["v2026.9.12"], OCTOBER)).toBe("2026.10.1");
+    expect(nextCalverVersion("2026.9.12", ["v2026.9.12"], OCTOBER)).toBe("2026.10.101");
     expect(nextCalverVersion("2026.12.15", ["v2026.12.15"], new Date("2027-01-01T00:00:00Z")))
-      .toBe("2027.1.1");
+      .toBe("2027.1.101");
   });
 
   test("uses the UTC month for an instant near a local month boundary", () => {
     expect(nextCalverVersion("2026.9.1", ["v2026.9.1"], new Date("2026-10-01T00:30:00+02:00")))
-      .toBe("2026.9.2");
+      .toBe("2026.9.101");
   });
 
   test("ignores dev, package, padded and malformed tags", () => {
     expect(nextCalverVersion("0.17.2", ["dev-20261014.5.1-aaaaaaaa", "core-v1.0.0",
       "v2026.10.2-beta.1", "v2026.010.99", "v2026.13.1", "v2026.10.0"], OCTOBER))
-      .toBe("2026.10.1");
+      .toBe("2026.10.101");
   });
 
   test("rejects invalid months, counters, padding and Chrome overflow", () => {
@@ -40,7 +42,7 @@ describe("product CalVer", () => {
   test("blocks clock regression and a root version ahead of known tags", () => {
     expect(() => nextCalverVersion("2026.11.1", [], OCTOBER)).toThrow("must be newer");
     expect(() => nextCalverVersion("0.17.2", ["v2027.1.1"], OCTOBER)).toThrow("must be newer");
-    expect(() => nextCalverVersion("2026.10.4", ["v2026.10.2"], OCTOBER)).toThrow("must be newer");
+    expect(() => nextCalverVersion("2026.10.104", ["v2026.10.102"], OCTOBER)).toThrow("must be newer");
     expect(() => nextCalverVersion("bad", [], OCTOBER)).toThrow();
   });
 

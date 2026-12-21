@@ -9,21 +9,23 @@ the CLI or locally in a Chrome side panel.
 
 [Quick install](#quick-install) | [Terminal UI](#terminal-ui) | [PDF and Word](#publication-grade-pdf-and-word) | [In your browser](#in-your-browser) | [Jira](#jira-from-the-command-line) | [Confluence as code](#confluence-as-code) | [Confluence as a filesystem](#confluence-as-a-filesystem) | [Web publishing](#static-web-publishing) | [Automation scripts](#automation-scripts) | [Scripts, CI and agents](#built-for-scripts-ci-and-agents) | [Agent skill](#agent-skill) | [Install](#install) | [Documentation](#documentation) | [Development](#development) | [License](#license)
 
-[![Build](https://github.com/BjoernSchotte/atlcli/actions/workflows/ci.yml/badge.svg)](https://github.com/BjoernSchotte/atlcli/actions)
-[![Version](https://img.shields.io/github/v/release/BjoernSchotte/atlcli)](https://github.com/BjoernSchotte/atlcli/releases)
+[![Build](https://github.com/agile-lab-dev/atlcli/actions/workflows/ci.yml/badge.svg)](https://github.com/agile-lab-dev/atlcli/actions)
+[![Version](https://img.shields.io/github/v/release/agile-lab-dev/atlcli)](https://github.com/agile-lab-dev/atlcli/releases)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-atlcli.sh-brightgreen)](https://atlcli.sh/)
+
+> Company fork of [BjoernSchotte/atlcli](https://github.com/BjoernSchotte/atlcli). The Homebrew formulae and
+> atlcli.sh belong to upstream and do not install this version.
 
 ## Quick install
 
 ```bash
-brew install bjoernschotte/tap/atlcli        # or: curl -fsSL https://atlcli.sh/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
 atlcli auth init                             # connect your Atlassian site
 atlcli tui                                   # Jira and Confluence, fullscreen
 ```
 
-Prebuilt for macOS, Linux and Windows. Manual downloads, checksums and the
-development channel: [Install](#install).
+Prebuilt for macOS, Linux and Windows. See [Install](#install).
 
 | Jira in the terminal | Confluence in the terminal |
 |---|---|
@@ -272,13 +274,10 @@ See [Agent Skill](https://atlcli.sh/reference/agent-skill/) and
 
 ```bash
 # macOS or Linux
-curl -fsSL https://atlcli.sh/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
 
-# Homebrew
-brew install bjoernschotte/tap/atlcli
-
-# A green-main development build instead (conflicts with the stable formula)
-brew install bjoernschotte/tap/atlcli-dev
+# Replacing an upstream Homebrew install? Remove it first
+brew uninstall atlcli
 ```
 
 Then connect a site and check it:

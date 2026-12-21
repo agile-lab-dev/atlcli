@@ -28,7 +28,7 @@ repo can publish.
 The CLI and Chrome extension share one calendar version, `YYYY.M.N`:
 
 - `YYYY` is the four-digit year and `M` the month, both from **UTC**.
-- `N` counts releases in that month, starting at 1. It is not the day of the month.
+- `N` counts releases in that month. This fork starts at 101; upstream starts at 1. It is not the day of the month.
 - No leading zeroes: `2026.9.12` precedes `2026.10.1`; the next October release is `2026.10.2`.
 - Git tags are `v<version>`, for example `v2026.10.1`. Existing `v0.x` tags remain valid history.
 

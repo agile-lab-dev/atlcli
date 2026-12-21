@@ -24,7 +24,7 @@ export { getCurrentVersion, getReleaseInfo } from "./release-info.js";
 export type { ReleaseBuildChannel, ReleaseInfoV1 } from "./release-info.js";
 
 // GitHub repository for releases
-const GITHUB_REPO = "BjoernSchotte/atlcli";
+const GITHUB_REPO = "agile-lab-dev/atlcli";
 const RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases`;
 
 // Config directory (same as config.ts)

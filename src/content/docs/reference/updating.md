@@ -70,7 +70,8 @@ atlcli update  # Downloads and installs new version
 
 ### Homebrew
 
-Shows Homebrew update instructions:
+The Homebrew formula installs the upstream version, not this fork. Such an
+install only shows Homebrew update instructions:
 
 ```bash
 $ atlcli update
@@ -101,7 +102,7 @@ Install a specific version (useful for testing or rollback):
 atlcli update v0.16.0
 
 # Or reinstall via install script
-curl -fsSL https://atlcli.sh/install.sh | bash -s v0.16.0
+curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash -s v2026.12.101
 ```
 
 ## JSON Output
@@ -146,7 +147,7 @@ Updates are downloaded from GitHub Releases and verified:
 If update checks fail silently, verify network connectivity:
 
 ```bash
-curl -fsSL https://api.github.com/repos/BjoernSchotte/atlcli/releases/latest
+curl -fsSL https://api.github.com/repos/agile-lab-dev/atlcli/releases/latest
 ```
 
 ### Cannot self-update
@@ -154,7 +155,7 @@ curl -fsSL https://api.github.com/repos/BjoernSchotte/atlcli/releases/latest
 If you see "Cannot determine installation method", reinstall using the install script:
 
 ```bash
-curl -fsSL https://atlcli.sh/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
 ```
 
 ### Rollback after failed update

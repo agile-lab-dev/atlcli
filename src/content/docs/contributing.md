@@ -429,6 +429,7 @@ async function handleCommand(args: string[], flags: Flags, opts: Options): Promi
 ## Releasing
 
 Product releases use UTC CalVer (`YYYY.M.N`), with a monthly release counter.
+This fork counts from 101 each month, so its versions never match an upstream release.
 CLI and Chrome extension share the version; libraries retain
 [SemVer and their API policy](/reference/versioning/).
 The release script calculates the next version automatically:
@@ -454,7 +455,6 @@ bun scripts/release.ts --dry-run
    and gate publication. Any other difference, or unfinished CI, runs the full
    suite
 8. Waits for release artifacts
-9. Triggers Homebrew tap update
 
 Archive verification binds safe archive contents to exact checksums, build
 metadata and security receipts. Compiled Bun executables can encode JavaScript

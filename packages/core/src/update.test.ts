@@ -101,7 +101,7 @@ describe("channel-aware update checks", () => {
       platform: "darwin-arm64",
     });
 
-    expect(urls).toEqual(["https://api.github.com/repos/BjoernSchotte/atlcli/releases/latest"]);
+    expect(urls).toEqual(["https://api.github.com/repos/agile-lab-dev/atlcli/releases/latest"]);
     expect(result.updateAvailable).toBe(true);
     expect(result.latestVersion).toBe("0.17.3");
     expect(result.installMethod).toBe("homebrew");

@@ -29,7 +29,7 @@ export function releasePullRequestReady(sourceSha: string, pull: ReleasePullRequ
 
 /** Use GitHub's protected merge path, then return the immutable commit to tag. */
 export async function mergeReleaseCommit(version: string, sourceSha: string, cwd = process.cwd()): Promise<string> {
-  const repository = "BjoernSchotte/atlcli";
+  const repository = "agile-lab-dev/atlcli";
   const branch = releaseProofBranch(version, sourceSha);
   await $`git -C ${cwd} push origin ${`${sourceSha}:refs/heads/${branch}`}`;
   const url = (await $`gh pr create --repo ${repository} --base main --head ${branch} --title ${`chore(release): v${version}`} --body ${`Prepare the reviewed v${version} product release and changelog. Merge through required CI before tagging the resulting merge commit.`}`.text()).trim();

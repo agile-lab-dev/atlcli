@@ -464,6 +464,17 @@ describe("CI workflow policy", () => {
     expect(stable).toContain('tags: [\'v*\']');
   });
 
+  it("treats a repository without releases as having no stable latest", async () => {
+    const line = (await workflow("release.yml")).split("\n").find((entry) => entry.includes('stable_latest="$(gh api'))!;
+    const resolve = async (gh: string) => {
+      const proc = Bun.spawn(["bash", "-e", "-c", `gh() { ${gh}; }\n${line}\nprintf '[%s]' "$stable_latest"`], { stdout: "pipe" });
+      expect(await proc.exited).toBe(0);
+      return new Response(proc.stdout).text();
+    };
+    expect(await resolve(`echo '{"message":"Not Found"}'; return 1`)).toBe("[]");
+    expect(await resolve("echo v2026.12.101")).toBe("[v2026.12.101]");
+  });
+
   it("dispatches Homebrew dev only after public proof with a scoped short-lived app token", async () => {
     const dev = await workflow("dev-release.yml");
     const homebrew = block(dev, /^ {2}publish-homebrew-dev:\s*$/, 2);

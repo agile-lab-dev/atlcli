@@ -249,10 +249,8 @@ describe("release dry-run pre-release checklist (spec 011)", () => {
     expect(out).not.toContain("release.ts minor");
   });
 
-  test("keeps the stable Homebrew dispatch isolated from the dev formula", () => {
-    const out = planOutput();
-    expect(out).toContain("-f formula=atlcli -f tag=v0.18.0");
-    expect(out).not.toContain("formula=atlcli-dev");
+  test("never dispatches the upstream Homebrew tap", () => {
+    expect(planOutput()).not.toMatch(/homebrew|update-formula/i);
   });
 
   test("uses the canonical root test command", () => {
@@ -343,7 +341,7 @@ describe("stable release completion", () => {
     }
   });
 
-  test("does not dispatch Homebrew for a draft or unfinished publication workflow", () => {
+  test("does not complete for a draft or unfinished publication workflow", () => {
     const sourceSha = "a".repeat(40);
     const release = { draft: false, prerelease: false, assets: complete.map((name) => ({ name })) };
     const run = { headSha: sourceSha, headBranch: "v0.17.2", status: "completed", conclusion: "success" };

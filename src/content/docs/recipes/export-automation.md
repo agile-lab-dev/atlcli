@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Install atlcli
-        run: curl -fsSL https://atlcli.sh/install.sh | bash
+        run: curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
       - name: Export to PDF
         env:
           ATLCLI_BASE_URL: ${{ vars.CONFLUENCE_BASE_URL }}
@@ -98,7 +98,7 @@ export_pdf:
     # ATLCLI_API_TOKEN is a protected/masked CI variable
   before_script:
     - apt-get update && apt-get install -y curl jq ca-certificates unzip
-    - curl -fsSL https://atlcli.sh/install.sh | bash
+    - curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
     - export PATH="$HOME/.local/bin:$PATH"
   script:
     - atlcli wiki export "$PAGE_ID" --format pdf --out-dir dist --report json --strict | tee report.json

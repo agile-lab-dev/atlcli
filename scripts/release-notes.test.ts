@@ -38,7 +38,8 @@ describe("stable release notes", () => {
     const notes = renderReleaseNotes(CHANGELOG, "2026.10.1", "abc  atlcli-linux-x64.tar.gz\n");
     expect(notes).toContain("### Breaking changes");
     expect(notes).toContain("## Checksums\n\n```\nabc  atlcli-linux-x64.tar.gz\n```");
-    expect(notes).toContain("brew install bjoernschotte/tap/atlcli");
+    expect(notes).toContain("agile-lab-dev/atlcli/main/public/install.sh | bash -s v2026.10.1");
+    expect(notes).not.toContain("brew install");
     expect(notes).toContain("Chrome MV3 extension");
     expect(() => renderReleaseNotes(CHANGELOG, "2026.13.1", "checksum")).toThrow();
   });

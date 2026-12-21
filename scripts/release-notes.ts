@@ -24,10 +24,10 @@ ${checksums.trim()}
 
 ## Installation
 
-### Homebrew (macOS/Linux)
+### Install script (macOS/Linux)
 
 \`\`\`bash
-brew install bjoernschotte/tap/atlcli
+curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash -s v${version}
 \`\`\`
 
 ### Manual Download

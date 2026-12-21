@@ -59,7 +59,7 @@ describe("protected-main release proof", () => {
 import { existsSync, appendFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync("gh-log", JSON.stringify(args) + "\\n");
-if (args[1] === "create") console.log("https://github.com/BjoernSchotte/atlcli/pull/999");
+if (args[1] === "create") console.log("https://github.com/agile-lab-dev/atlcli/pull/999");
 else if (args[1] === "merge") {
   if (!args.includes("--merge") || args[args.indexOf("--match-head-commit") + 1] !== ${JSON.stringify(sourceSha)}) process.exit(1);
   writeFileSync("merged", "yes");
@@ -81,6 +81,7 @@ else process.exit(1);
       expect(output).toContain(`RESULT=${mergeSha}`);
       const calls = (await readFile(join(cwd, "gh-log"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
       expect(calls.map((args) => args[1])).toEqual(["create", "view", "merge", "view"]);
+      for (const args of calls) expect(args[args.indexOf("--repo") + 1]).toBe("agile-lab-dev/atlcli");
       expect(await run("git", "--git-dir", "remote.git", "rev-parse", `refs/heads/${releaseProofBranch("2026.10.1", sourceSha)}`)).toBe(sourceSha);
       expect(await run("git", "tag", "--list")).toBe("");
     } finally {

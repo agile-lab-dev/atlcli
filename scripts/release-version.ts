@@ -1,6 +1,9 @@
 import { compareVersions } from "../packages/core/src/update.js";
 import { parseRootVersion } from "./release-artifacts.js";
 
+/** Fork releases count from 101 each month so they never reuse an upstream version. */
+const FORK_COUNTER_BASE = 100;
+
 /** Product policy only: library versions and historical artifacts retain SemVer. */
 export function assertCalverVersion(version: string): string {
   if (!/^[1-9]\d{3}\.(?:[1-9]|1[0-2])\.[1-9]\d*$/.test(version)) {
@@ -38,7 +41,7 @@ export function nextCalverVersion(current: string, tags: string[], now: Date): s
   const counters = tags.map(stableVersion)
     .filter((version): version is string => version !== null && version.startsWith(`${prefix}.`))
     .map((version) => Number(version.split(".")[2]));
-  const next = assertCalverVersion(`${prefix}.${counters.reduce((max, counter) => Math.max(max, counter), 0) + 1}`);
+  const next = assertCalverVersion(`${prefix}.${counters.reduce((max, counter) => Math.max(max, counter), FORK_COUNTER_BASE) + 1}`);
   const latestTag = previousStableTag(tags);
   for (const prior of [current, ...(latestTag ? [latestTag.slice(1)] : [])]) {
     if (compareVersions(next, prior) <= 0) {

@@ -20,9 +20,8 @@ import { nextCalverVersion, previousStableTag } from "./release-version.js";
 import { extractChangelogSection } from "./release-notes.js";
 import { mergeReleaseCommit } from "./release-proof.js";
 
-const REPO_OWNER = "BjoernSchotte";
+const REPO_OWNER = "agile-lab-dev";
 const REPO_NAME = "atlcli";
-const HOMEBREW_TAP = "bjoernschotte/homebrew-tap";
 export function stableReleaseAssetsReady(version: string, actualNames: string[]): boolean {
   const actual = new Set(actualNames);
   return expectedStableReleaseAssetNames(version).every((name) => actual.has(name));
@@ -624,12 +623,6 @@ async function waitForRelease(newVersion: string, sourceSha: string): Promise<vo
   throw new Error("Timeout waiting for release artifacts. Check GitHub Actions.");
 }
 
-async function updateHomebrew(newVersion: string): Promise<void> {
-  console.log("Triggering Homebrew tap update...");
-  await $`gh workflow run update-formula.yml --repo ${HOMEBREW_TAP} -f formula=atlcli -f tag=v${newVersion} -f repository=${REPO_OWNER}/${REPO_NAME}`;
-  console.log("  Homebrew update workflow triggered");
-}
-
 /**
  * Print the release plan for `--dry-run`, including the pre-release checklist.
  *
@@ -656,8 +649,6 @@ Steps that would be executed:
   9. Wait for public stable assets and successful exact-SHA release workflow:
      five CLI archives, packaged MV3 extension, checksums, build metadata,
      and exact-SHA security receipt
-  10. Update Homebrew: gh workflow run update-formula.yml --repo ${HOMEBREW_TAP} \\
-       -f formula=atlcli -f tag=v${newVersion} -f repository=${REPO_OWNER}/${REPO_NAME}
 
 Pre-release checklist (not enforced by this script — confirm each yourself):
   [ ] Security review completed for this release
@@ -730,6 +721,8 @@ async function main(): Promise<void> {
   };
 
   try {
+    // gh otherwise resolves PR and issue numbers against the upstream repository.
+    process.env.GH_REPO = `${REPO_OWNER}/${REPO_NAME}`;
     const args = parseArgs(process.argv.slice(2));
     // 1. Validate environment
     await validateEnvironment(args.dryRun || args.preview);
@@ -796,9 +789,6 @@ async function main(): Promise<void> {
 
     // 9. Wait for GitHub release artifacts
     await waitForRelease(newVersion, state.releaseCommit);
-
-    // 10. Update Homebrew tap
-    await updateHomebrew(newVersion);
 
     console.log(`\nRelease v${newVersion} complete!`);
   } catch (error) {

@@ -69,7 +69,7 @@ jobs:
 
       - name: Install atlcli
         run: |
-          curl -fsSL https://atlcli.sh/install.sh | bash
+          curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
           echo "$HOME/.atlcli/bin" >> "$GITHUB_PATH"
 
       - name: Log in
@@ -114,7 +114,7 @@ jobs:
     steps:
       - name: Install atlcli
         run: |
-          curl -fsSL https://atlcli.sh/install.sh | bash
+          curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
           echo "$HOME/.atlcli/bin" >> "$GITHUB_PATH"
 
       - name: Log in
@@ -178,7 +178,7 @@ jobs:
 
       - name: Install atlcli
         run: |
-          curl -fsSL https://atlcli.sh/install.sh | bash
+          curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
           echo "$HOME/.atlcli/bin" >> "$GITHUB_PATH"
 
       - name: Log in

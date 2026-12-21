@@ -124,7 +124,7 @@ export async function handleUpdate(
     output("", opts);
     output("Cannot determine installation method.", opts);
     output("Please reinstall using:", opts);
-    output("  curl -fsSL https://atlcli.sh/install.sh | bash", opts);
+    output("  curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash", opts);
     return;
   }
 

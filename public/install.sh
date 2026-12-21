@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eo pipefail
 
-REPO="BjoernSchotte/atlcli"
+REPO="agile-lab-dev/atlcli"
 INSTALL_DIR="${ATLCLI_INSTALL:-$HOME/.atlcli}"
 BIN_DIR="$INSTALL_DIR/bin"
 

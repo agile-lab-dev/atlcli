@@ -16,13 +16,13 @@ This guide walks you through installing atlcli, authenticating with Atlassian, a
 The fastest way to install atlcli on macOS or Linux:
 
 ```bash
-curl -fsSL https://atlcli.sh/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
 ```
 
 Install a specific version:
 
 ```bash
-curl -fsSL https://atlcli.sh/install.sh | bash -s v0.16.0
+curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash -s v2026.12.101
 ```
 
 This installs to `~/.atlcli/bin` and updates your shell PATH automatically.
@@ -33,34 +33,16 @@ The install script downloads the release archive, verifies its SHA-256 checksum 
 
 ### Homebrew
 
-Alternatively, install via Homebrew:
-
-```bash
-brew install bjoernschotte/tap/atlcli
-```
-
-To upgrade:
-
-```bash
-brew update && brew upgrade atlcli
-```
-
-To preview a build from a green `main` commit, switch to the separate dev
-formula:
+The Homebrew formulae install the upstream version, not this fork. Remove an
+existing one before using the install script:
 
 ```bash
 brew uninstall atlcli
-brew install bjoernschotte/tap/atlcli-dev
-atlcli release-info --json
 ```
-
-The two formulae conflict intentionally and cannot be linked together. See
-[Development releases](/reference/dev-releases/) for upgrade and return-to-stable
-instructions.
 
 ### Manual Download
 
-Download the latest release for your platform from the [releases page](https://github.com/BjoernSchotte/atlcli/releases):
+Download the latest release for your platform from the [releases page](https://github.com/agile-lab-dev/atlcli/releases):
 
 | Platform | File |
 |----------|------|
@@ -99,7 +81,7 @@ For development or if you want the latest unreleased changes:
 - [Bun](https://bun.sh) v1.0 or later
 
 ```bash
-git clone https://github.com/BjoernSchotte/atlcli.git
+git clone https://github.com/agile-lab-dev/atlcli.git
 cd atlcli
 bun install
 bun run build

@@ -56,7 +56,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install atlcli
-        run: curl -fsSL https://atlcli.sh/install.sh | bash
+        run: curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
 
       - name: Push to Confluence
         env:
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install atlcli
-        run: curl -fsSL https://atlcli.sh/install.sh | bash
+        run: curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
 
       - name: Update version in docs
         run: |
@@ -114,7 +114,7 @@ publish-docs:
     changes:
       - docs/**
   script:
-    - curl -fsSL https://atlcli.sh/install.sh | bash
+    - curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash
     - ~/.atlcli/bin/atlcli auth login
     - ~/.atlcli/bin/atlcli wiki docs push ./docs
   variables:
@@ -138,7 +138,7 @@ pipeline {
     stages {
         stage('Install atlcli') {
             steps {
-                sh 'curl -fsSL https://atlcli.sh/install.sh | bash'
+                sh 'curl -fsSL https://raw.githubusercontent.com/agile-lab-dev/atlcli/main/public/install.sh | bash'
             }
         }
         stage('Publish Docs') {

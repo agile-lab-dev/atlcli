@@ -7,6 +7,7 @@ import {
 } from "../utils/research/contracts.js";
 import { ResearchRunBudget } from "@atlcli/research";
 import { createRestResearchProviders } from "@atlcli/research/browser";
+import { cloudPageRead } from "../../../scripts/test-helpers/cloud-v2.js";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -136,17 +137,16 @@ describe("REST research provider authentication boundary", () => {
           _links: {},
         }), { status: 200, headers: { "content-type": "application/json" } }));
       }
-      if (url.includes("/wiki/rest/api/content/1001")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          id: "1001",
-          title: "Bounded page",
-          body: { storage: { value: "<p>Page body.</p>" } },
-          version: { number: 1 },
-          space: { key: "KB" },
-          ancestors: [{ id: "1000", title: "Parent" }],
-          metadata: { labels: { results: [{ name: "release" }] } },
-        }), { status: 200, headers: { "content-type": "application/json" } }));
-      }
+      const read = cloudPageRead(url, (id) => ({
+        id,
+        title: id === "1001" ? "Bounded page" : "Parent",
+        body: { storage: { value: "<p>Page body.</p>" } },
+        version: { number: 1 },
+        space: { key: "KB" },
+        ancestors: id === "1001" ? [{ id: "1000", title: "Parent" }] : [],
+        metadata: { labels: { results: [{ name: "release" }] } },
+      }));
+      if (read) return Promise.resolve(read);
       return Promise.resolve(new Response("Not found", { status: 404 }));
     }) as unknown as typeof fetch;
     const sessionProfile: Profile = {
@@ -198,7 +198,7 @@ describe("REST research provider authentication boundary", () => {
     expect(calls.find((url) => url.includes("/rest/api/3/issue/DEMO-1"))).toContain("issuelinks");
     expect(calls.find((url) => url.includes("/rest/api/3/issue/DEMO-1"))).toContain("comment");
     expect(calls).toContainEqual(expect.stringContaining("/rest/api/3/issue/DEMO-1/remotelink"));
-    expect(calls.find((url) => url.includes("/wiki/rest/api/content/1001"))).toContain("ancestors");
+    expect(calls).toContainEqual(expect.stringContaining("/api/v2/pages/1001/ancestors"));
     expect(calls).toContainEqual(expect.stringContaining("/api/v2/pages/1001/inline-comments"));
   });
 });

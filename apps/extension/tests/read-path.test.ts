@@ -7,6 +7,7 @@ import {
   ReadError,
   toAttachmentMeta,
 } from "../utils/read-path.js";
+import { cloudPageRead } from "../../../scripts/test-helpers/cloud-v2.js";
 
 const sessionProfile: Profile = {
   name: "session",
@@ -60,7 +61,12 @@ const attachmentsJson = () =>
   );
 
 function routeBoth(url: string): Response {
-  return url.includes("/child/attachment") ? attachmentsJson() : pageJson();
+  if (url.includes("/attachments")) {
+    return Response.json({ results: [{ id: "att1", title: "diagram.png", mediaType: "image/png", fileSize: 2048,
+      version: { number: 1 }, downloadLink: "/download/attachments/123/diagram.png" }] });
+  }
+  return cloudPageRead(url, () => ({ id: "123", title: "Session Page", version: { number: 4 },
+    space: { key: "DOCSY" }, body: { storage: { value: "<h1>Hello</h1><p>world</p>" } } })) ?? pageJson();
 }
 
 describe("classifyThrownError (pure taxonomy, PLAN §2.3)", () => {

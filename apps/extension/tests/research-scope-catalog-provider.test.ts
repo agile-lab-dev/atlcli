@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import type { Profile } from "@atlcli/core";
 import { createRestScopeCatalogProviders } from "@atlcli/research/browser";
+import { cloudPageRead } from "../../../scripts/test-helpers/cloud-v2.js";
 
 const originalFetch = globalThis.fetch;
 const profile: Profile = {
@@ -230,19 +231,20 @@ describe("REST scope catalog providers", () => {
 
   test("resolves one exact Confluence page reference without widening it to its space", async () => {
     globalThis.fetch = mock((url: string) => {
-      expect(url).toContain("/wiki/rest/api/content/1001");
+      expect(url).toMatch(/\/wiki\/api\/v2\/(pages\/1001|spaces\/DOCSY)/);
       return Promise.resolve(
-        new Response(JSON.stringify({
-          id: "1001",
-          title: "Exact linked implementation page",
-          space: { key: "DOCSY" },
-          version: { number: 7 },
-          body: { storage: { value: "<p>Private fixture body.</p>" } },
-          _links: { base: tenantOrigin, webui: "/wiki/spaces/DOCSY/pages/1001" },
-        }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
+        url.includes("/spaces/")
+          ? Response.json({ key: "DOCSY" })
+          : url.includes("/ancestors")
+            ? Response.json({ results: [] })
+            : Response.json({
+                id: "1001",
+                title: "Exact linked implementation page",
+                spaceId: "DOCSY",
+                version: { number: 7 },
+                body: { storage: { value: "<p>Private fixture body.</p>" } },
+                _links: { base: tenantOrigin, webui: "/wiki/spaces/DOCSY/pages/1001" },
+              }),
       );
     }) as unknown as typeof fetch;
     const providers = createRestScopeCatalogProviders(profile, tenantOrigin, {
@@ -283,14 +285,9 @@ describe("REST scope catalog providers", () => {
           fields: { summary: "Wrong issue", project: { id: "1", key: "ATLCLI", name: "atlcli" } },
         }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
-      if (url.includes("/wiki/rest/api/content/1001")) {
-        return Promise.resolve(new Response(JSON.stringify({
-          id: "1002",
-          title: "Wrong page",
-          space: { key: "DOCSY" },
-          body: { storage: { value: "<p>Private fixture body.</p>" } },
-        }), { status: 200, headers: { "Content-Type": "application/json" } }));
-      }
+      const read = cloudPageRead(url, () => ({ id: "1002", title: "Wrong page", space: { key: "DOCSY" },
+        body: { storage: { value: "<p>Private fixture body.</p>" } } }));
+      if (read) return Promise.resolve(read);
       throw new Error(`Unexpected exact-reference request: ${url}`);
     }) as unknown as typeof fetch;
     const providers = createRestScopeCatalogProviders(profile, tenantOrigin);
@@ -439,7 +436,7 @@ describe("REST scope catalog providers", () => {
       observedSignal = init.signal;
       return Promise.resolve(
         new Response(
-          JSON.stringify({ id: "1", key: "DOCS", name: "Docs", status: "current" }),
+          JSON.stringify({ results: [{ id: "1", key: "DOCS", name: "Docs", status: "current" }] }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
       );

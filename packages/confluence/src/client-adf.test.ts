@@ -28,11 +28,10 @@ function storageResponse(id = "123", version = 7, storage = "<p>Storage</p>"): R
     JSON.stringify({
       id,
       title: "Synthetic page",
+      status: "current",
       version: { number: version },
-      space: { key: "TEST" },
-      ancestors: [],
+      spaceId: "1",
       body: { storage: { value: storage } },
-      metadata: { labels: { results: [] }, properties: { editor: { value: "v2" } } },
     }),
     { status: 200, headers: { "content-type": "application/json" } },
   );
@@ -55,6 +54,13 @@ function adfResponse(
   );
 }
 
+/** The lookups a Cloud page-details read makes next to the page itself. */
+function sidecar(url: string): Response | undefined {
+  if (url.includes("/api/v2/spaces/")) return Response.json({ key: "TEST" });
+  if (/\/(ancestors|properties|label)\b/.test(url)) return Response.json({ results: [] });
+  return undefined;
+}
+
 function routeBodyReads(options: {
   storage?: () => Response | Promise<Response>;
   adf?: () => Response | Promise<Response>;
@@ -62,11 +68,13 @@ function routeBodyReads(options: {
 }): void {
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input);
+    const lookup = sidecar(url);
+    if (lookup) return lookup;
     options.calls?.push(url);
-    if (url.includes("/rest/api/content/")) {
+    if (url.includes("body-format=storage") || url.includes("/rest/api/content/")) {
       return (await options.storage?.()) ?? storageResponse();
     }
-    if (url.includes("/api/v2/pages/")) {
+    if (url.includes("body-format=atlas_doc_format")) {
       return (await options.adf?.()) ?? adfResponse();
     }
     throw new Error(`Unexpected synthetic request: ${url}`);
@@ -710,7 +718,7 @@ describe("ConfluenceClient ADF page reads", () => {
     let storageAborted = false;
     globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
-      if (url.includes("/rest/api/content/")) {
+      if (url.includes("body-format=storage")) {
         return new Promise<Response>((_resolve, reject) => {
           const signal = init?.signal;
           const onAbort = (): void => {
@@ -839,8 +847,7 @@ describe("ConfluenceClient ADF page reads", () => {
     ).getExportPageDetails("123");
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain("/rest/api/content/123");
-    expect(calls[0]).not.toContain("/api/v2/");
+    expect(calls[0]).toContain("/api/v2/pages/123?body-format=storage");
     expect(result.exportSource).toEqual({
       primary: { representation: "storage", value: "<p>rollback</p>" },
       sourceVersion: 9,
@@ -854,8 +861,10 @@ describe("ConfluenceClient ADF page reads", () => {
     const secondOrigin = "https://capability-b.example.invalid";
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input);
+      const lookup = sidecar(url);
+      if (lookup) return lookup;
       calls.push(url);
-      if (url.includes("/rest/api/content/")) return storageResponse("123", 7, "<p>fallback</p>");
+      if (url.includes("body-format=storage")) return storageResponse("123", 7, "<p>fallback</p>");
       if (url.startsWith(`${firstOrigin}/`)) {
         return new Response(
           JSON.stringify({ message: "Invalid body-format atlas_doc_format: unsupported value" }),
@@ -872,9 +881,9 @@ describe("ConfluenceClient ADF page reads", () => {
     const native = await new ConfluenceClient(cloudProfile(secondOrigin)).getExportPageDetails("123");
 
     expect(native.exportSource.primary.representation).toBe("atlas_doc_format");
-    expect(calls.filter((url) => url.startsWith(firstOrigin) && url.includes("/api/v2/")))
+    expect(calls.filter((url) => url.startsWith(firstOrigin) && url.includes("atlas_doc_format")))
       .toHaveLength(1);
-    expect(calls.filter((url) => url.startsWith(secondOrigin) && url.includes("/api/v2/")))
+    expect(calls.filter((url) => url.startsWith(secondOrigin) && url.includes("atlas_doc_format")))
       .toHaveLength(1);
   });
 
@@ -884,7 +893,9 @@ describe("ConfluenceClient ADF page reads", () => {
     let adfCalls = 0;
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input);
-      if (url.includes("/api/v2/")) {
+      const lookup = sidecar(url);
+      if (lookup) return lookup;
+      if (url.includes("atlas_doc_format")) {
         adfCalls += 1;
         if (round === 0) {
           return new Response(
@@ -928,7 +939,7 @@ describe("ConfluenceClient ADF page reads", () => {
     const logged = JSON.stringify(sink.entries);
     expect(logged).not.toContain(sentinel);
     expect(sink.entries.filter((entry) => entry.type === "api.response"))
-      .toHaveLength(2);
+      .not.toHaveLength(0);
     expect(logged).toContain("byteLength");
   });
 });

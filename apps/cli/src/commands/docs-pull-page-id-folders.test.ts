@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { foldersToTraverse } from "./docs.js";
+import { cloudPageRead } from "../../../../scripts/test-helpers/cloud-v2.js";
 
 const CLI = fileURLToPath(new URL("../index.ts", import.meta.url));
 
@@ -77,8 +78,9 @@ beforeAll(async () => {
       const pathname = new URL(req.url).pathname.replace(/^\/wiki/, "");
       if (req.method !== "GET") writes.push(`${req.method} ${pathname}`);
 
-      if (pathname === `/rest/api/content/${PAGE_ID}`) return Response.json(PAGE);
-      if (pathname === `/rest/api/content/${PAGE_ID}/child/attachment`) return Response.json({ results: [], size: 0 });
+      const read = cloudPageRead(req.url, (id) => (id === PAGE_ID ? PAGE : undefined));
+      if (read) return read;
+      if (pathname === `/api/v2/pages/${PAGE_ID}/attachments`) return Response.json({ results: [] });
       if (pathname === `/api/v2/pages/${PAGE_ID}/direct-children`) {
         return Response.json({ results: [child("f-below")], _links: {} });
       }

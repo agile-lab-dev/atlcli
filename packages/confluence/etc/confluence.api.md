@@ -842,6 +842,8 @@ export declare class ConfluenceClient {
     private useSession;
     private maxRetries;
     private mentionNameCache;
+    private spaceKeyCache;
+    private userCache;
     private baseDelayMs;
     private tlsOptions;
     private guardTransport;
@@ -860,6 +862,18 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private readV2;
+    private readAllV2;
+    private findCloudContent;
+    private spaceKeyById;
+    private cloudAncestors;
+    private cloudPagesById;
+    private readCloudContent;
+    private shapeCloudContent;
+    private cloudUser;
+    private readCloudContentDetails;
+    private cloudProperty;
+    private parseCloudAttachment;
     getCurrentUser(options?: {
         signal?: AbortSignal;
     }): Promise<{
@@ -1033,6 +1047,7 @@ export declare class ConfluenceClient {
     }): Promise<Array<ConfluencePage & {
         position: number | null;
     }>>;
+    private cloudChildrenWithPosition;
     copyPage(params: {
         sourceId: string;
         targetSpaceKey?: string;
@@ -1089,6 +1104,7 @@ export declare class ConfluenceClient {
     getSpace(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<ConfluenceSpace>;
+    private readSpace;
     getSpaceIcon(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<SpaceIcon | null>;
@@ -1167,7 +1183,9 @@ export declare class ConfluenceClient {
     listWebhooks(): Promise<WebhookRegistration[]>;
     deleteWebhook(webhookId: string): Promise<void>;
     private webhookRequest;
-    getLabels(pageId: string): Promise<LabelInfo[]>;
+    getLabels(pageId: string, options?: {
+        signal?: AbortSignal;
+    }): Promise<LabelInfo[]>;
     addLabels(pageId: string, labels: string[]): Promise<LabelInfo[]>;
     removeLabel(pageId: string, label: string): Promise<void>;
     getPagesByLabel(label: string, options?: {
@@ -4423,6 +4441,8 @@ export declare class ConfluenceClient {
     private useSession;
     private maxRetries;
     private mentionNameCache;
+    private spaceKeyCache;
+    private userCache;
     private baseDelayMs;
     private tlsOptions;
     private guardTransport;
@@ -4441,6 +4461,18 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private readV2;
+    private readAllV2;
+    private findCloudContent;
+    private spaceKeyById;
+    private cloudAncestors;
+    private cloudPagesById;
+    private readCloudContent;
+    private shapeCloudContent;
+    private cloudUser;
+    private readCloudContentDetails;
+    private cloudProperty;
+    private parseCloudAttachment;
     getCurrentUser(options?: {
         signal?: AbortSignal;
     }): Promise<{
@@ -4614,6 +4646,7 @@ export declare class ConfluenceClient {
     }): Promise<Array<ConfluencePage & {
         position: number | null;
     }>>;
+    private cloudChildrenWithPosition;
     copyPage(params: {
         sourceId: string;
         targetSpaceKey?: string;
@@ -4670,6 +4703,7 @@ export declare class ConfluenceClient {
     getSpace(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<ConfluenceSpace>;
+    private readSpace;
     getSpaceIcon(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<SpaceIcon | null>;
@@ -4748,7 +4782,9 @@ export declare class ConfluenceClient {
     listWebhooks(): Promise<WebhookRegistration[]>;
     deleteWebhook(webhookId: string): Promise<void>;
     private webhookRequest;
-    getLabels(pageId: string): Promise<LabelInfo[]>;
+    getLabels(pageId: string, options?: {
+        signal?: AbortSignal;
+    }): Promise<LabelInfo[]>;
     addLabels(pageId: string, labels: string[]): Promise<LabelInfo[]>;
     removeLabel(pageId: string, label: string): Promise<void>;
     getPagesByLabel(label: string, options?: {
@@ -8004,6 +8040,8 @@ export declare class ConfluenceClient {
     private useSession;
     private maxRetries;
     private mentionNameCache;
+    private spaceKeyCache;
+    private userCache;
     private baseDelayMs;
     private tlsOptions;
     private guardTransport;
@@ -8022,6 +8060,18 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private readV2;
+    private readAllV2;
+    private findCloudContent;
+    private spaceKeyById;
+    private cloudAncestors;
+    private cloudPagesById;
+    private readCloudContent;
+    private shapeCloudContent;
+    private cloudUser;
+    private readCloudContentDetails;
+    private cloudProperty;
+    private parseCloudAttachment;
     getCurrentUser(options?: {
         signal?: AbortSignal;
     }): Promise<{
@@ -8195,6 +8245,7 @@ export declare class ConfluenceClient {
     }): Promise<Array<ConfluencePage & {
         position: number | null;
     }>>;
+    private cloudChildrenWithPosition;
     copyPage(params: {
         sourceId: string;
         targetSpaceKey?: string;
@@ -8251,6 +8302,7 @@ export declare class ConfluenceClient {
     getSpace(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<ConfluenceSpace>;
+    private readSpace;
     getSpaceIcon(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<SpaceIcon | null>;
@@ -8329,7 +8381,9 @@ export declare class ConfluenceClient {
     listWebhooks(): Promise<WebhookRegistration[]>;
     deleteWebhook(webhookId: string): Promise<void>;
     private webhookRequest;
-    getLabels(pageId: string): Promise<LabelInfo[]>;
+    getLabels(pageId: string, options?: {
+        signal?: AbortSignal;
+    }): Promise<LabelInfo[]>;
     addLabels(pageId: string, labels: string[]): Promise<LabelInfo[]>;
     removeLabel(pageId: string, label: string): Promise<void>;
     getPagesByLabel(label: string, options?: {
@@ -11280,6 +11334,8 @@ export declare class ConfluenceClient {
     private useSession;
     private maxRetries;
     private mentionNameCache;
+    private spaceKeyCache;
+    private userCache;
     private baseDelayMs;
     private tlsOptions;
     private guardTransport;
@@ -11298,6 +11354,18 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private readV2;
+    private readAllV2;
+    private findCloudContent;
+    private spaceKeyById;
+    private cloudAncestors;
+    private cloudPagesById;
+    private readCloudContent;
+    private shapeCloudContent;
+    private cloudUser;
+    private readCloudContentDetails;
+    private cloudProperty;
+    private parseCloudAttachment;
     getCurrentUser(options?: {
         signal?: AbortSignal;
     }): Promise<{
@@ -11471,6 +11539,7 @@ export declare class ConfluenceClient {
     }): Promise<Array<ConfluencePage & {
         position: number | null;
     }>>;
+    private cloudChildrenWithPosition;
     copyPage(params: {
         sourceId: string;
         targetSpaceKey?: string;
@@ -11527,6 +11596,7 @@ export declare class ConfluenceClient {
     getSpace(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<ConfluenceSpace>;
+    private readSpace;
     getSpaceIcon(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<SpaceIcon | null>;
@@ -11605,7 +11675,9 @@ export declare class ConfluenceClient {
     listWebhooks(): Promise<WebhookRegistration[]>;
     deleteWebhook(webhookId: string): Promise<void>;
     private webhookRequest;
-    getLabels(pageId: string): Promise<LabelInfo[]>;
+    getLabels(pageId: string, options?: {
+        signal?: AbortSignal;
+    }): Promise<LabelInfo[]>;
     addLabels(pageId: string, labels: string[]): Promise<LabelInfo[]>;
     removeLabel(pageId: string, label: string): Promise<void>;
     getPagesByLabel(label: string, options?: {
@@ -15128,6 +15200,8 @@ export declare class ConfluenceClient {
     private useSession;
     private maxRetries;
     private mentionNameCache;
+    private spaceKeyCache;
+    private userCache;
     private baseDelayMs;
     private tlsOptions;
     private guardTransport;
@@ -15146,6 +15220,18 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private readV2;
+    private readAllV2;
+    private findCloudContent;
+    private spaceKeyById;
+    private cloudAncestors;
+    private cloudPagesById;
+    private readCloudContent;
+    private shapeCloudContent;
+    private cloudUser;
+    private readCloudContentDetails;
+    private cloudProperty;
+    private parseCloudAttachment;
     getCurrentUser(options?: {
         signal?: AbortSignal;
     }): Promise<{
@@ -15319,6 +15405,7 @@ export declare class ConfluenceClient {
     }): Promise<Array<ConfluencePage & {
         position: number | null;
     }>>;
+    private cloudChildrenWithPosition;
     copyPage(params: {
         sourceId: string;
         targetSpaceKey?: string;
@@ -15375,6 +15462,7 @@ export declare class ConfluenceClient {
     getSpace(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<ConfluenceSpace>;
+    private readSpace;
     getSpaceIcon(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<SpaceIcon | null>;
@@ -15453,7 +15541,9 @@ export declare class ConfluenceClient {
     listWebhooks(): Promise<WebhookRegistration[]>;
     deleteWebhook(webhookId: string): Promise<void>;
     private webhookRequest;
-    getLabels(pageId: string): Promise<LabelInfo[]>;
+    getLabels(pageId: string, options?: {
+        signal?: AbortSignal;
+    }): Promise<LabelInfo[]>;
     addLabels(pageId: string, labels: string[]): Promise<LabelInfo[]>;
     removeLabel(pageId: string, label: string): Promise<void>;
     getPagesByLabel(label: string, options?: {
@@ -17889,6 +17979,8 @@ export declare class ConfluenceClient {
     private useSession;
     private maxRetries;
     private mentionNameCache;
+    private spaceKeyCache;
+    private userCache;
     private baseDelayMs;
     private tlsOptions;
     private guardTransport;
@@ -17907,6 +17999,18 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private readV2;
+    private readAllV2;
+    private findCloudContent;
+    private spaceKeyById;
+    private cloudAncestors;
+    private cloudPagesById;
+    private readCloudContent;
+    private shapeCloudContent;
+    private cloudUser;
+    private readCloudContentDetails;
+    private cloudProperty;
+    private parseCloudAttachment;
     getCurrentUser(options?: {
         signal?: AbortSignal;
     }): Promise<{
@@ -18080,6 +18184,7 @@ export declare class ConfluenceClient {
     }): Promise<Array<ConfluencePage & {
         position: number | null;
     }>>;
+    private cloudChildrenWithPosition;
     copyPage(params: {
         sourceId: string;
         targetSpaceKey?: string;
@@ -18136,6 +18241,7 @@ export declare class ConfluenceClient {
     getSpace(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<ConfluenceSpace>;
+    private readSpace;
     getSpaceIcon(key: string, options?: {
         signal?: AbortSignal;
     }): Promise<SpaceIcon | null>;
@@ -18214,7 +18320,9 @@ export declare class ConfluenceClient {
     listWebhooks(): Promise<WebhookRegistration[]>;
     deleteWebhook(webhookId: string): Promise<void>;
     private webhookRequest;
-    getLabels(pageId: string): Promise<LabelInfo[]>;
+    getLabels(pageId: string, options?: {
+        signal?: AbortSignal;
+    }): Promise<LabelInfo[]>;
     addLabels(pageId: string, labels: string[]): Promise<LabelInfo[]>;
     removeLabel(pageId: string, label: string): Promise<void>;
     getPagesByLabel(label: string, options?: {

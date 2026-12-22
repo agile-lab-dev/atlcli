@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { buildDocx, para } from "@atlcli/docx/fixtures";
 import { EXTENSION_ROOT, OUTPUT_DIR } from "../../build-helper.js";
 import { createPackedBrowserEvidence } from "../../support/packed-browser-evidence.js";
+import { cloudPageRead } from "../../../../../scripts/test-helpers/cloud-v2";
 
 const JOB_A = "123e4567-e89b-42d3-a456-426614174000";
 const JOB_B = "223e4567-e89b-42d3-a456-426614174000";
@@ -131,6 +132,7 @@ async function installOffscreenFetchStub(
     globalThis.__atlcliPackedBodyFetches = bodyFetches;
     globalThis.__atlcliPackedAssetFetches = assetFetches;
     globalThis.__atlcliPackedWhiteboardFetches = 0;
+    const cloudPageRead = ${cloudPageRead.toString()};
     const nativeFetch = globalThis.fetch.bind(globalThis);
     globalThis.fetch = async (input) => {
       const rawUrl =
@@ -159,27 +161,12 @@ async function installOffscreenFetchStub(
         const parentId = decodeURIComponent(directChildren[1]);
         const children = childrenByPageId[parentId] || [];
         return new Response(JSON.stringify({
-          results: children.map((id) => ({
+          results: children.map((id, childPosition) => ({
             id,
+            childPosition,
             type: "page",
             title: "Packed page " + id,
             _links: {}
-          })),
-          _links: {}
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      }
-      const positionedChildren = url.pathname.match(/\\/rest\\/api\\/content\\/([^/]+)\\/child\\/page$/);
-      if (positionedChildren) {
-        const parentId = decodeURIComponent(positionedChildren[1]);
-        const children = childrenByPageId[parentId] || [];
-        return new Response(JSON.stringify({
-          results: children.map((id, position) => ({
-            id,
-            type: "page",
-            title: "Packed page " + id,
-            version: { number: 1 },
-            ancestors: [{ id: parentId, title: "Packed page " + parentId }],
-            extensions: { position }
           })),
           _links: {}
         }), { status: 200, headers: { "content-type": "application/json" } });
@@ -203,22 +190,6 @@ async function installOffscreenFetchStub(
           message: "body-format atlas_doc_format is unsupported by this synthetic host"
         }), { status: 400, headers: { "content-type": "application/json" } });
       }
-      if (adfPage && !url.searchParams.has("body-format")) {
-        const pageId = decodeURIComponent(adfPage[1]);
-        if (authFailures.has(pageId)) {
-          return new Response(JSON.stringify({ message: "session expired" }), {
-            status: 401,
-            headers: { "content-type": "application/json" }
-          });
-        }
-        return new Response(JSON.stringify({
-          id: pageId,
-          title: "Packed page " + pageId,
-          status: "current",
-          version: { number: 1, createdAt: "2026-07-23T00:00:00.000Z" },
-          _links: {}
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      }
       if (/\\/api\\/v2\\/pages$/.test(url.pathname) && url.searchParams.get("id")) {
         const bulkIds = url.searchParams.get("id").split(",")
           .filter((id) => !authFailures.has(id));
@@ -226,6 +197,7 @@ async function installOffscreenFetchStub(
           results: bulkIds.map((id) => ({
             id,
             title: "Packed page " + id,
+            spaceId: "DOCS",
             status: "current",
             version: { number: 1, createdAt: "2026-07-23T00:00:00.000Z" },
             _links: {}
@@ -233,32 +205,29 @@ async function installOffscreenFetchStub(
           _links: {}
         }), { status: 200, headers: { "content-type": "application/json" } });
       }
-      const match = url.pathname.match(/\\/rest\\/api\\/content\\/([^/]+)/);
-      if (!match) return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
-      const pageId = decodeURIComponent(match[1]);
+      if (/\\/api\\/v2\\/pages\\/[^/]+\\/attachments$/.test(url.pathname)) {
+        return new Response(JSON.stringify({ results: [] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      const pageId = decodeURIComponent((url.pathname.match(/\\/api\\/v2\\/pages\\/([^/]+)/) || [])[1] || "");
       if (authFailures.has(pageId)) {
         return new Response(JSON.stringify({ message: "session expired" }), {
           status: 401,
           headers: { "content-type": "application/json" }
         });
       }
-      if (held.has(pageId) && !released.has(pageId)) {
-        await new Promise((resolve) => { releases[pageId] = resolve; });
-      }
-      if ((url.searchParams.get("expand") || "").includes("body.storage")) {
+      if (url.searchParams.get("body-format") === "storage") {
+        if (held.has(pageId) && !released.has(pageId)) {
+          await new Promise((resolve) => { releases[pageId] = resolve; });
+        }
         bodyFetches[pageId] = (bodyFetches[pageId] || 0) + 1;
       }
-      return new Response(JSON.stringify({
-        id: pageId,
-        type: "page",
-        title: "Packed page " + pageId,
-        body: { storage: { value: storageByPageId[pageId] || "<p>Hello from packed Chromium</p>" } },
+      return cloudPageRead(url.href, (id) => ({
+        id,
+        title: "Packed page " + id,
+        body: { storage: { value: storageByPageId[id] || "<p>Hello from packed Chromium</p>" } },
         version: { number: 1, when: "2026-07-23T00:00:00.000Z" },
-        space: { key: "DOCS" },
-        ancestors: [],
-        metadata: { labels: { results: [] }, properties: {} },
-        history: { createdDate: "2026-07-23T00:00:00.000Z" }
-      }), { status: 200, headers: { "content-type": "application/json" } });
+        space: { key: "DOCS" }
+      })) || new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
     };
     return true;
   })()`;
@@ -413,7 +382,8 @@ function installBrowserRestartFetchStub(): void {
   const scriptName = "packed-browser-restart-fetch-stub.js";
   writeFileSync(
     join(baseExtensionDir, scriptName),
-    `const nativeFetch = globalThis.fetch.bind(globalThis);
+    `const cloudPageRead = ${cloudPageRead.toString()};
+    const nativeFetch = globalThis.fetch.bind(globalThis);
     globalThis.fetch = async (input) => {
       const rawUrl =
         typeof input === "string"
@@ -429,48 +399,13 @@ function installBrowserRestartFetchStub(): void {
           message: "body-format atlas_doc_format is unsupported by this synthetic host"
         }), { status: 400, headers: { "content-type": "application/json" } });
       }
-      if (adfPage && !url.searchParams.has("body-format")) {
-        const pageId = decodeURIComponent(adfPage[1]);
-        return new Response(JSON.stringify({
-          id: pageId,
-          title: "Packed page " + pageId,
-          status: "current",
-          version: { number: 1, createdAt: "2026-07-23T00:00:00.000Z" },
-          _links: {}
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      }
-      if (/\\/api\\/v2\\/pages$/.test(url.pathname) && url.searchParams.get("id")) {
-        const bulkIds = url.searchParams.get("id").split(",");
-        return new Response(JSON.stringify({
-          results: bulkIds.map((id) => ({
-            id,
-            title: "Packed page " + id,
-            status: "current",
-            version: { number: 1, createdAt: "2026-07-23T00:00:00.000Z" },
-            _links: {}
-          })),
-          _links: {}
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      }
-      const match = url.pathname.match(/\\/rest\\/api\\/content\\/([^/]+)/);
-      if (!match) {
-        return new Response("{}", {
-          status: 404,
-          headers: { "content-type": "application/json" }
-        });
-      }
-      const pageId = decodeURIComponent(match[1]);
-      return new Response(JSON.stringify({
-        id: pageId,
-        type: "page",
-        title: "Packed page " + pageId,
+      return cloudPageRead(url.href, (id) => ({
+        id,
+        title: "Packed page " + id,
         body: { storage: { value: "<p>Recovered after a full browser restart</p>" } },
         version: { number: 1, when: "2026-07-23T00:00:00.000Z" },
-        space: { key: "DOCS" },
-        ancestors: [],
-        metadata: { labels: { results: [] }, properties: {} },
-        history: { createdDate: "2026-07-23T00:00:00.000Z" }
-      }), { status: 200, headers: { "content-type": "application/json" } });
+        space: { key: "DOCS" }
+      })) || new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
     };`,
   );
   const offscreenPath = join(baseExtensionDir, "offscreen.html");

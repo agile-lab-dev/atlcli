@@ -349,16 +349,19 @@ test("queues the real current-page PDF path and hands missing DOCX setup to Publ
     const originalFetch = globalThis.fetch.bind(globalThis);
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      if (url.startsWith("https://fixture.atlassian.net/wiki/rest/api/")) {
-        const body = url.includes("/child/attachment")
+      if (url.startsWith("https://fixture.atlassian.net/wiki/api/v2/")) {
+        const path = new URL(url).pathname;
+        const body = /\/(attachments|ancestors)$/.test(path)
           ? { results: [] }
-          : {
-              id: "42",
-              title: "Palette Guide",
-              body: { storage: { value: "<h1>Palette Guide</h1><p>Fixture body</p>" } },
-              version: { number: 7 },
-              space: { key: "DOCSY" },
-            };
+          : path.endsWith("/spaces/1")
+            ? { key: "DOCSY" }
+            : {
+                id: "42",
+                title: "Palette Guide",
+                body: { storage: { value: "<h1>Palette Guide</h1><p>Fixture body</p>" } },
+                version: { number: 7 },
+                spaceId: "1",
+              };
         return new Response(JSON.stringify(body), {
           status: 200,
           headers: { "content-type": "application/json" },

@@ -60,6 +60,7 @@ describe("export_view REST logging policy", () => {
       calls += 1;
       return new Response(
         JSON.stringify({
+          id: "123",
           body: {
             export_view: {
               value: `<div data-macro-id="m1"><p>One</p></div><div data-macro-id="m2"><p>Two</p></div>`,

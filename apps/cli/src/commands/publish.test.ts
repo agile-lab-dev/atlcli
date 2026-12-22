@@ -16,6 +16,7 @@ import {
   replaceMissingPublicationAssetsV1,
 } from "./publish.js";
 import { getCompletions } from "../completions.js";
+import { cloudPageRead } from "../../../../scripts/test-helpers/cloud-v2.js";
 
 const project = {
   schema: "atlcli.publication-project/1",
@@ -247,11 +248,9 @@ test("the acquisition client keeps only the page relations Confluence itself ret
     "3": {},
   };
   globalThis.fetch = (async (input: string | URL | Request) => {
-    const id = /\/content\/(\d+)/u.exec(String(input instanceof Request ? input.url : input))![1]!;
-    return new Response(JSON.stringify({ id, title: `Page ${id}`, version: { number: 1 }, body: { storage: { value: "" } }, _links: links[id] }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
+    const url = String(input instanceof Request ? input.url : input);
+    // Labels are part of the page; only the page itself varies.
+    return cloudPageRead(url, (id) => ({ id, title: `Page ${id}`, version: { number: 1 }, body: { storage: { value: "" } }, _links: links[id] }))!;
   }) as unknown as typeof fetch;
   try {
     const client = new PublicationSourceClientV1({ name: "p", baseUrl: "https://confluence.example.test", auth: { type: "apiToken", email: "e@example.test", token: "t" } } as never);

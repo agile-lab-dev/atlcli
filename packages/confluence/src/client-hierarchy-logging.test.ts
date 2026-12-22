@@ -37,7 +37,7 @@ describe("Confluence hierarchy logging", () => {
     Logger.configure({ level: "debug", sink, enableGlobal: false, enableProject: false });
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input);
-      if (url.includes("/api/v2/pages/2819653636?") && !url.includes("/direct-children")) {
+      if (new URL(url).pathname.endsWith("/api/v2/pages/2819653636")) {
         return new Response(JSON.stringify({
           id: "2819653636",
           title: sentinel,

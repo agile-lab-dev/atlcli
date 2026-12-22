@@ -2,6 +2,22 @@
 
 All notable changes to atlcli will be documented in this file.
 
+## [2026.12.102] - 2026-12-22
+
+### Bug Fixes
+
+- **confluence:** Read Cloud content through v2 where v1 answers 410 ([7962c48](https://github.com/agile-lab-dev/atlcli/commit/7962c48a91830fbe2baa2b68a1eb1a32dd108fcd))
+
+### Testing
+
+- **extension:** Answer Cloud v2 reads in packed browser fixtures ([6977f8a](https://github.com/agile-lab-dev/atlcli/commit/6977f8a9588aefb01711d7d1fb40594e3b89cff2))
+
+### Thanks
+
+A big thank you to everyone who helped shape this release 🙏
+
+- [@tmnd1991](https://github.com/tmnd1991) — PR #4
+
 ## [2026.12.101] - 2026-12-21
 
 ### Bug Fixes

@@ -3957,7 +3957,7 @@ describe("research CLI one-shot contract", () => {
               : [],
         });
       }
-      if (url.pathname === "/wiki/rest/api/space/PRIVATE") {
+      if (url.pathname === "/wiki/rest/api/space" && url.searchParams.get("spaceKey") === "PRIVATE") {
         return new Response("Forbidden", { status: 403 });
       }
       return new Response("Not found", { status: 404 });
@@ -4336,7 +4336,7 @@ describe("research CLI one-shot contract", () => {
         requests.filter((url) => url.includes("keys=Documentation")),
       ).toHaveLength(2);
       expect(
-        requests.filter((url) => url.includes("/wiki/rest/api/space/PRIVATE")),
+        requests.filter((url) => url.includes("/wiki/rest/api/space?spaceKey=PRIVATE")),
       ).toHaveLength(1);
       expect(requestsAfterForeignLink).toBe(requestsBeforeForeignLink);
       expect(requestsAfterUnanchoredMention).toBe(

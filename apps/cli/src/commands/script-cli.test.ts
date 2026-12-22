@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cloudPageRead } from "../../../../scripts/test-helpers/cloud-v2.js";
 
 const CLI = fileURLToPath(new URL("../index.ts", import.meta.url));
 
@@ -137,6 +138,21 @@ beforeAll(async () => {
         return Response.json({ id: String(5000 + issue.comments.length), body: body.body }, { status: 201 });
       }
 
+      const read = cloudPageRead(req.url, (id) => {
+        const page = pages.get(id);
+        return page && { ...pageJson(page), metadata: { labels: { results: page.labels.map((name) => ({ name })) } } };
+      });
+      if (read) return read;
+      if (path === "/wiki/rest/api/space") {
+        const key = url.searchParams.get("spaceKey")!;
+        return Response.json({ results: [{ id: key, key, name: key }] });
+      }
+      if (path === "/wiki/api/v2/pages" && req.method === "GET") {
+        const title = url.searchParams.get("title");
+        const space = url.searchParams.get("space-id");
+        const results = [...pages.values()].filter((p) => p.title === title && (!space || p.space === space));
+        return Response.json({ results: results.map((p) => ({ id: p.id, title: p.title, spaceId: p.space })) });
+      }
       if (path === "/wiki/rest/api/content/search") {
         const results = [...pages.values()].map((p) => ({ ...pageJson(p), body: undefined }));
         return Response.json({ results, start: 0, limit: 100, size: results.length, _links: {} });

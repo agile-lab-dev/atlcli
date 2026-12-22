@@ -61,7 +61,8 @@ describe("5xx retries and idempotency", () => {
   for (const [name, create] of creates) {
     test(`a ${name} POST answered with 500 is sent once and the error surfaces`, async () => {
       // archivePage reads the page first; let that read succeed.
-      statuses = name === "archive" ? [200, 500, 200] : [500, 200];
+      // A Cloud page read is the page, its space and its ancestors.
+      statuses = name === "archive" ? [200, 200, 200, 500, 200] : [500, 200];
       await expect(create()).rejects.toThrow("500");
       expect(requests.filter((r) => r.startsWith("POST"))).toHaveLength(1);
     });

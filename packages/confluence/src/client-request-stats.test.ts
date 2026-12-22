@@ -12,6 +12,7 @@ test("counts v1, v2 retries, binary and multipart HTTP attempts without exposing
       return new Response("", { status: 429, headers: { "Retry-After": "0" } });
     }
     if (path.includes("/download/")) return new Response("fixture");
+    if (path.endsWith("/rest/api/space")) return Response.json({ results: [{ id: "1", key: "DOCSY", name: "Fixture" }] });
     return Response.json({ id: "1", key: "DOCSY", name: "Fixture", results: [] });
   }});
   try {

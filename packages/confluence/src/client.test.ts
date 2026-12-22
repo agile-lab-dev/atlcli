@@ -76,8 +76,8 @@ describe("Confluence page metadata", () => {
         body: { storage: { value: "should never escape metadata" } },
       }));
     }) as unknown as typeof fetch;
-    const result = await new ConfluenceClient(mockProfile).getPageMetadata("123");
-    expect(requested!.pathname).toBe("/wiki/rest/api/content/123");
+    const result = await new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" }).getPageMetadata("123");
+    expect(requested!.pathname).toBe("/rest/api/content/123");
     expect(requested!.searchParams.get("expand")).toBe("version,space,ancestors");
     expect(result).toMatchObject({ id: "123", spaceKey: "DOCSY", version: 7, parentId: "102" });
     expect(result).not.toHaveProperty("storage");
@@ -104,7 +104,7 @@ describe("explicit trash confirmation", () => {
       const requests: URL[] = [];
       globalThis.fetch = mock((url: string) => {
         const request = new URL(url); requests.push(request);
-        if (request.pathname.includes("/space/")) return Promise.resolve(Response.json({ id: 42, key: "DOCSY" }));
+        if (request.pathname.endsWith("/rest/api/space")) return Promise.resolve(Response.json({ results: [{ id: 42, key: "DOCSY" }] }));
         if (state === "missing") return Promise.resolve(Response.json({}, { status: 404 }));
         return Promise.resolve(Response.json({ id: state === "wrong-id" ? "999" : "123",
           status: state === "current" ? "current" : "trashed", spaceId: state === "foreign" ? "99" : "42" }));
@@ -298,7 +298,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       const result = await client.getPage("123");
 
       expect(callCount).toBe(2);
@@ -330,7 +330,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       const result = await client.getPage("123");
 
       expect(callCount).toBe(3);
@@ -347,7 +347,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
 
       await expect(client.getPage("123")).rejects.toThrow(
         /rate limited/i
@@ -379,7 +379,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       const result = await client.getPage("123");
 
       expect(callCount).toBe(2);
@@ -396,7 +396,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
 
       await expect(client.getPage("123")).rejects.toThrow(/404/);
       expect(callCount).toBe(1); // No retry
@@ -530,7 +530,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       const result = await client.getPage("123");
 
       expect(capturedUrl).toContain("/content/123");
@@ -773,7 +773,7 @@ describe("ConfluenceClient", () => {
           ? "https://test.atlassian.net/wiki"
           : "https://confluence.example.com/confluence";
         const url = await captureRequestUrl(baseUrl, pageBody, (c) => c.getPage("123"));
-        expect(url).toContain(`${expectedBase}/rest/api/content/123`);
+        expect(url).toContain(`${expectedBase}${isCloud ? "/api/v2/pages/123" : "/rest/api/content/123"}`);
         if (!isCloud) expect(url).not.toContain("/wiki/");
       });
     }
@@ -1442,7 +1442,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       const version = await client.getEditorVersion("123");
 
       expect(version).toBe("v2");
@@ -1469,7 +1469,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       const version = await client.getEditorVersion("123");
 
       expect(version).toBe("v1");
@@ -1492,7 +1492,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       const version = await client.getEditorVersion("123");
 
       expect(version).toBeNull();
@@ -1515,7 +1515,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       await client.getEditorVersion("123");
 
       expect(capturedUrl).toContain("expand=metadata.properties.editor");
@@ -1609,7 +1609,7 @@ describe("ConfluenceClient", () => {
         capturedUrl = url;
         return Promise.resolve(
           new Response(
-            JSON.stringify({
+            JSON.stringify({ results: [{
               id: "1",
               key: "DOCSY",
               name: "Docs",
@@ -1619,7 +1619,7 @@ describe("ConfluenceClient", () => {
                 height: 48,
                 isDefault: false,
               },
-            }),
+            }] }),
             { status: 200 }
           )
         );
@@ -1628,7 +1628,8 @@ describe("ConfluenceClient", () => {
       const client = new ConfluenceClient(mockProfile);
       const icon = await client.getSpaceIcon("DOCSY");
 
-      expect(capturedUrl).toContain("/rest/api/space/DOCSY");
+      expect(capturedUrl).toContain("/rest/api/space?");
+      expect(capturedUrl).toContain("spaceKey=DOCSY");
       expect(capturedUrl).toContain("expand=icon");
       expect(icon).toEqual({
         path: "/download/attachments/623935492/DOCSY-default?version=1&api=v2",
@@ -1641,7 +1642,7 @@ describe("ConfluenceClient", () => {
     test("returns null when the space carries no icon", async () => {
       globalThis.fetch = mock(() =>
         Promise.resolve(
-          new Response(JSON.stringify({ id: "1", key: "X", name: "X" }), { status: 200 })
+          new Response(JSON.stringify({ results: [{ id: "1", key: "X", name: "X" }] }), { status: 200 })
         )
       ) as unknown as typeof fetch;
 
@@ -1858,7 +1859,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const hits = await new ConfluenceClient(mockProfile).findPagesByTitle("Imprint", {
+      const hits = await new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" }).findPagesByTitle("Imprint", {
         spaceKey: "DOCSY",
       });
       expect(hits).toEqual([{ id: "500", title: "Imprint", spaceKey: "DOCSY" }]);
@@ -1883,7 +1884,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const hits = await new ConfluenceClient(mockProfile).findPagesByTitle("Dup");
+      const hits = await new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" }).findPagesByTitle("Dup");
       expect(call).toBe(2);
       expect(hits.map((h) => h.id)).toEqual(["20", "10"]);
     });
@@ -1933,7 +1934,7 @@ describe("429 retry delay is bounded (spec 010 wave-1 review, B6)", () => {
       );
     }) as unknown as typeof fetch;
 
-    const client = new ConfluenceClient(mockProfile);
+    const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
     await client.getPage("123");
 
     expect(callCount).toBe(2);
@@ -2019,7 +2020,7 @@ describe("ConfluenceClient session attachment redirects (spec 010 wave 2)", () =
           case "/wiki/download/attachments/1/final.png":
             return new Response(BYTES, { status: 200 });
           // A JSON endpoint bouncing to the media CDN must STILL be refused.
-          case "/wiki/rest/api/content/MEDIA-1":
+          case "/wiki/api/v2/pages/MEDIA-1":
             return redirect(`${MEDIA_PREFIX}/file/abc/binary`);
           case "/wiki/login.action":
             return new Response("<html>login</html>", {
@@ -2168,7 +2169,7 @@ describe("ConfluenceClient session attachment redirects (spec 010 wave 2)", () =
     }
 
     expect((err as Error).message).toMatch(/authentication redirect to Atlassian login/);
-    expect(hits).toEqual(["site/wiki/rest/api/content/MEDIA-1"]);
+    expect(hits).toEqual(["site/wiki/api/v2/pages/MEDIA-1"]);
   });
 
   test("regression: token auth still follows redirects itself, with no manual handling", async () => {

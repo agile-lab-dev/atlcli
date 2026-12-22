@@ -28,6 +28,7 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { isMounted, processIdentity, runMountCommand, type MountRecord } from "../commands/wiki-mount.js";
 import { nfsMountOptionsFor } from "../vfs/mount-transport.js";
 import { join, resolve } from "node:path";
+import { cloudPageRead } from "../../../../scripts/test-helpers/cloud-v2.js";
 
 const BINARY = process.env.ATLCLI_VFS_TEST_BINARY;
 const BUNDLE = BINARY ?? resolve(import.meta.dir, "../../../../dist/index.js");
@@ -82,6 +83,20 @@ beforeAll(() => {
         return Response.json({ results: [...PAGES.values()].filter(page => page.parentId === null)
           .map(page => ({ id: page.id, title: page.title, spaceId: "1", parentId: null, version: { number: 1 } })), _links: {} });
       }
+      // Single-page reads; the listings below stay this fixture's own.
+      const read = !path.endsWith("/api/v2/pages") && cloudPageRead(request.url, (id) => {
+        const page = PAGES.get(id);
+        return page && {
+          id,
+          title: page.title,
+          version: { number: page.version ?? 1 },
+          space: { key: "DOCSY" },
+          ancestors: page.parentId ? [{ id: page.parentId, title: "Docs Home" }] : [],
+          body: { storage: { value: page.storage } },
+          _links: { base: url.origin, webui: `/spaces/DOCSY/pages/${id}` },
+        };
+      });
+      if (read) return read;
       if (path.includes("/api/v2/spaces")) {
         // Cloud resolves the home page from here, not from the v1 space record.
         return Response.json({
@@ -99,15 +114,8 @@ beforeAll(() => {
         });
       }
       if (path.endsWith("/rest/api/space/DOCSY") || path.endsWith("/rest/api/space")) {
-        return Response.json({
-          id: 1,
-          key: "DOCSY",
-          name: "Docs",
-          type: "global",
-          status: "current",
-          homepage: { id: "100" },
-          _links: { base: url.origin, webui: "/spaces/DOCSY" },
-        });
+        const space = { id: 1, key: "DOCSY", name: "Docs", type: "global", status: "current", _links: { webui: "/spaces/DOCSY" } };
+        return Response.json({ results: [space], _links: { base: url.origin } });
       }
       if (/\/api\/v2\/pages\/\d+\/(footer-comments|inline-comments)$/.test(path)) {
         return Response.json({ results: [], _links: {} });

@@ -1127,7 +1127,7 @@ function backgroundBootstrap(): string {
     }
     if (
       url.origin === "https://packed-research.atlassian.net" &&
-      url.pathname === "/wiki/rest/api/space/PRIVATE"
+      (url.pathname === "/wiki/rest/api/space" && url.searchParams.get("spaceKey") === "PRIVATE")
     ) {
       harnessChannel.postMessage({
         kind: "scope-reference-fetch",
@@ -6179,7 +6179,7 @@ test("stops an inaccessible same-tenant Confluence link before key storage or ag
   const events = await harnessEvents(page);
   const referenceFetches = events.filter((event) => event.kind === "scope-reference-fetch");
   expect(referenceFetches).toHaveLength(2);
-  expect(referenceFetches[0]?.url).toContain("/wiki/rest/api/space/PRIVATE");
+  expect(referenceFetches[0]?.url).toContain("/wiki/rest/api/space?spaceKey=PRIVATE");
 
   const stored = await page.evaluate(async (key) => chrome.storage.session.get(key), RESEARCH_ANTHROPIC_SESSION_KEY);
   expect(stored[RESEARCH_ANTHROPIC_SESSION_KEY]).toBeUndefined();

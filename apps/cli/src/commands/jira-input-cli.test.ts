@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cloudPageRead } from "../../../../scripts/test-helpers/cloud-v2.js";
 
 // Spawns the CLI; loaded CI runners need more than Bun's 5 s per test.
 setDefaultTimeout(60_000);
@@ -120,7 +121,8 @@ beforeAll(async () => {
         return Response.json({ values, total: all, isLast: end >= all });
       }
       if (path === "/rest/agile/1.0/board/9/epic") return Response.json({ values: [], total: 0 });
-      if (path.endsWith("/content/55")) return Response.json({ id: "55", title: "Spec", type: "page", space: { key: "DOCSY" }, version: { number: 1 }, ancestors: [] });
+      const read = cloudPageRead(req.url, (id) => (id === "55" ? { id, title: "Spec", space: { key: "DOCSY" }, version: { number: 1 } } : undefined));
+      if (read) return read;
       return new Response(JSON.stringify({ message: `stub: no route for ${path}` }), { status: 404 });
     },
   });

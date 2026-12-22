@@ -5,15 +5,15 @@ import { ConfluenceClient } from "./client.js";
 // poller treats pages missing from getAllPages() as deleted, so stopping on
 // `results.length < limit` dropped live pages.
 
-function client(port: number): ConfluenceClient {
+function client(port: number, deploymentType: "cloud" | "data-center" = "cloud"): ConfluenceClient {
   return new ConfluenceClient({ name: "fixture", baseUrl: `http://127.0.0.1:${port}`,
-    deploymentType: "cloud", auth: { type: "apiToken", email: "fixture@example.com", token: "fixture" } });
+    deploymentType, auth: { type: "apiToken", email: "fixture@example.com", token: "fixture" } });
 }
 
 it("getAllPages (space scope) follows the next link after a short page", async () => {
   const server = Bun.serve({ port: 0, fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname.endsWith("/space/DOCSY")) return Response.json({ id: "1", key: "DOCSY", name: "Docs" });
+    if (url.pathname.endsWith("/rest/api/space")) return Response.json({ results: [{ id: "1", key: "DOCSY", name: "Docs" }] });
     if (!url.pathname.endsWith("/api/v2/spaces/1/pages")) return new Response("unexpected", { status: 404 });
     const second = url.searchParams.get("cursor") === "next";
     return Response.json({
@@ -55,24 +55,29 @@ it("v1 listings follow a site-relative /wiki/rest/api next link", async () => {
   const server = Bun.serve({ port: 0, fetch(request) {
     const url = new URL(request.url);
     paths.push(url.pathname);
+    // Data Center requests carry no /wiki; the server answers with it.
+    const path = url.pathname.replace(/^\/wiki/, "");
     const second = url.searchParams.get("cursor") === "next";
-    const next = (path: string) => (second ? {} : { next: `/wiki/rest/api${path}?cursor=next` });
-    if (url.pathname === "/wiki/rest/api/content/search") {
+    // Only Data Center still lists titles and children through v1, without /wiki.
+    const prefix = url.pathname.startsWith("/wiki/") ? "/wiki" : "";
+    const next = (path: string) => (second ? {} : { next: `${prefix}/rest/api${path}?cursor=next` });
+    if (path === "/rest/api/content/search") {
       return Response.json({ results: [{ id: second ? "2" : "1", title: "P", version: { number: 1 } }], _links: next("/content/search") });
     }
-    if (url.pathname === "/wiki/rest/api/content") {
+    if (path === "/rest/api/content") {
       return Response.json({ results: [{ id: second ? "4" : "3", title: "T" }], _links: next("/content") });
     }
-    if (url.pathname === "/wiki/rest/api/content/9/child/page") {
+    if (path === "/rest/api/content/9/child/page") {
       return Response.json({ results: [{ id: second ? "6" : "5", title: "C" }], _links: next("/content/9/child/page") });
     }
     return new Response("unexpected " + url.pathname, { status: 404 });
   } });
   try {
     const c = client(server.port!);
+    const dc = client(server.port!, "data-center");
     expect((await c.getAllPages({ scope: { type: "tree", ancestorId: "42" } })).map((page) => page.id)).toEqual(["1", "2"]);
-    expect((await c.findPagesByTitle("T")).map((page) => page.id)).toEqual(["3", "4"]);
-    expect((await c.getChildrenWithPosition("9")).map((page) => page.id)).toEqual(["5", "6"]);
+    expect((await dc.findPagesByTitle("T")).map((page) => page.id)).toEqual(["3", "4"]);
+    expect((await dc.getChildrenWithPosition("9")).map((page) => page.id)).toEqual(["5", "6"]);
     expect(paths.filter((path) => path.includes("/rest/api/wiki"))).toEqual([]);
   } finally { server.stop(true); }
 });

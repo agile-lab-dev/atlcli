@@ -69,6 +69,12 @@ class ConfluenceV2RequestError extends Error {
   }
 }
 
+/** A 410 carries no page content, only why the endpoint is gone: keep that. */
+function omittedBody(status: number, data: unknown): string {
+  const reason = status === 410 ? collectV2ErrorText(data) : "";
+  return reason || "[response body omitted: logBody policy]";
+}
+
 /** A proven site capability, never an auth or page-level denial. */
 const ADF_UNAVAILABLE_ORIGINS = new Set<string>();
 
@@ -606,6 +612,26 @@ async function mapChunked<T, R>(
 /** Lookups made alongside a listing run this many at a time. */
 const LOOKUP_CONCURRENCY = 5;
 
+/** The content types v2 reads through `/{kind}s/{id}`. */
+type CloudContentKind = "page" | "blogpost" | "folder";
+
+/** Probe order where a folder is likelier than a blog post, which has no tree. */
+const TREE_KINDS: readonly CloudContentKind[] = ["page", "folder", "blogpost"];
+
+/** Largest v2 page size, for ancestors and for `/pages?id=`. */
+const V2_MAX_LIMIT = 250;
+
+/** Positions first (nulls last), then title. */
+function compareByPosition(
+  a: { position: number | null; title: string },
+  b: { position: number | null; title: string },
+): number {
+  if (a.position !== null && b.position !== null) return a.position - b.position;
+  if (a.position !== null) return -1;
+  if (b.position !== null) return 1;
+  return a.title.localeCompare(b.title);
+}
+
 const ACCOUNT_STATUSES = new Set(["active", "inactive", "closed"]);
 
 function userDetails(u: any): ConfluenceUserDetails {
@@ -697,6 +723,9 @@ export class ConfluenceClient {
   private maxRetries = 3;
   /** Mention display names by mention id, for this client's lifetime. */
   private mentionNameCache = new Map<string, Promise<string | null>>();
+  /** Cloud v2 names spaces and authors by id; both lookups repeat across a tree. */
+  private spaceKeyCache = new Map<string, Promise<string>>();
+  private userCache = new Map<string, Promise<ConfluenceUser>>();
   private baseDelayMs = 1000;
   private tlsOptions: TlsOptions | undefined;
   private guardTransport: ((event: ConfluenceTransportEvent) => void) | undefined;
@@ -1056,7 +1085,7 @@ export class ConfluenceClient {
       // Under a logBody policy, keep the raw response text OUT of the thrown
       // message too (it embeds full response bodies) — surface only status.
       const message = suppressBody
-        ? `[response body omitted: logBody policy]`
+        ? omittedBody(res.status, data)
         : typeof data === "string"
           ? data
           : JSON.stringify(data);
@@ -1152,7 +1181,7 @@ export class ConfluenceClient {
           : undefined,
     });
 
-    const { res } = await this.fetchWithRetry(
+    const { res, attempt, startedAt: attemptStartedAt } = await this.fetchWithRetry(
       () =>
         this.countedFetch(url.toString(), this.applyFetchOptions({
           method,
@@ -1164,7 +1193,7 @@ export class ConfluenceClient {
           body: options.body ? JSON.stringify(options.body) : undefined,
           signal: options.signal,
         })),
-      { method, signal: options.signal, retryServerErrors: options.retryServerErrors }
+      { method, signal: options.signal, retryServerErrors: options.retryServerErrors, emit: true }
     );
 
     // Session auth: classify an auth-redirect rather than follow it.
@@ -1188,6 +1217,14 @@ export class ConfluenceClient {
     }
 
     const text = await res.text();
+    this.emitTransport({
+      type: "response",
+      method,
+      attempt,
+      status: res.status,
+      durationMs: Date.now() - attemptStartedAt,
+      responseBytes: new TextEncoder().encode(text).byteLength,
+    });
     let data: unknown = text;
     let isJson = false;
     if (text) {
@@ -1201,7 +1238,7 @@ export class ConfluenceClient {
 
     if (!res.ok) {
       const message = suppressBody
-        ? "[response body omitted: logBody policy]"
+        ? omittedBody(res.status, data)
         : typeof data === "string"
           ? data
           : JSON.stringify(data);
@@ -1237,6 +1274,230 @@ export class ConfluenceClient {
     return data;
   }
 
+  // ============ Cloud content reads (v2) ============
+  //
+  // Cloud answers 410 Gone to some v1 reads: `GET /content`, `/content/{id}`,
+  // `/content/{id}/child/page`, `/content/{id}/child/attachment` and
+  // `/space/{key}`. These read v2 and return the v1 shape, so Cloud and Data
+  // Center share one parser per result.
+
+  /** A v2 read that fails like the v1 read it replaces: callers match on that. */
+  private async readV2(path: string, query?: Record<string, V2QueryValue>, signal?: AbortSignal): Promise<any> {
+    try {
+      return await this.requestV2(path, { query, signal, logBody: "meta-only" });
+    } catch (error) {
+      if (!(error instanceof ConfluenceV2RequestError)) throw error;
+      throw new ConfluenceRequestError(error.status, error.message.replace(" API v2 error", " API error"), error.requestId ?? "");
+    }
+  }
+
+  /** Follow v2 cursors to the end of a listing. */
+  private async readAllV2(path: string, query: Record<string, V2QueryValue>, signal?: AbortSignal): Promise<any[]> {
+    return drainPaginated<any>(async (cursor) => {
+      const data = await this.readV2(path, { ...query, cursor }, signal);
+      return {
+        items: Array.isArray(data.results) ? data.results : [],
+        next: extractCursor(data._links?.next, this.confluenceBaseUrl),
+      };
+    });
+  }
+
+  /**
+   * v1 read any content by id; v2 has one collection per type. Only a current or
+   * archived item counts, as for v1 (v2 also returns trashed pages and drafts).
+   */
+  private async findCloudContent(
+    id: string,
+    query?: Record<string, V2QueryValue>,
+    signal?: AbortSignal,
+    kinds: readonly CloudContentKind[] = ["page", "blogpost", "folder"],
+  ): Promise<{ kind: CloudContentKind; item: any }> {
+    let failure: unknown;
+    for (const kind of kinds) {
+      try {
+        const item = await this.readV2(`/${kind}s/${id}`, kind === "folder" ? undefined : query, signal);
+        if (!item?.id) throw new Error(`Confluence returned no content for id ${id}`);
+        if (item.status !== undefined && item.status !== "current" && item.status !== "archived") {
+          throw new ConfluenceRequestError(404, `Confluence API error (404): content ${id} is ${item.status}`, "");
+        }
+        return { kind, item };
+      } catch (error) {
+        if (!(error instanceof ConfluenceRequestError) || error.status !== 404) throw error;
+        failure ??= error;
+      }
+    }
+    throw failure;
+  }
+
+  private spaceKeyById(spaceId: string): Promise<string> {
+    let key = this.spaceKeyCache.get(spaceId);
+    if (!key) {
+      key = this.readV2(`/spaces/${spaceId}`).then((space) => space.key as string);
+      this.spaceKeyCache.set(spaceId, key);
+      key.catch(() => this.spaceKeyCache.delete(spaceId));
+    }
+    return key;
+  }
+
+  /** Ancestors with titles, root first. v2 lists only their ids and types. */
+  private async cloudAncestors(
+    kind: CloudContentKind,
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<{ id: string; title: string }[]> {
+    if (kind === "blogpost") return [];
+    const chain: { id: string; type: string }[] = [];
+    // A full response holds the nearest ancestors; continue from the highest.
+    let from = { id, type: kind as string };
+    for (;;) {
+      const data = await this.readV2(`/${from.type}s/${from.id}/ancestors`, { limit: V2_MAX_LIMIT }, signal);
+      const results = Array.isArray(data.results) ? data.results : [];
+      chain.unshift(...results);
+      if (results.length < V2_MAX_LIMIT) break;
+      from = results[0];
+    }
+
+    const pageIds = chain.filter((a) => a.type === "page").map((a) => a.id);
+    const titles = new Map<string, string>(
+      [...(await this.cloudPagesById(pageIds, signal))].map(([pageId, page]) => [pageId, page.title]),
+    );
+    await mapChunked(chain.filter((a) => a.type !== "page"), LOOKUP_CONCURRENCY, async (a) => {
+      try {
+        titles.set(a.id, (await this.readV2(`/${a.type}s/${a.id}`, undefined, signal)).title);
+      } catch (error) {
+        if (!(error instanceof ConfluenceRequestError) || ![401, 403, 404].includes(error.status)) throw error;
+      }
+    });
+    // Like v1, leave out an ancestor this account cannot read.
+    return chain.flatMap((a) => (titles.has(a.id) ? [{ id: String(a.id), title: titles.get(a.id)! }] : []));
+  }
+
+  /** Pages by id, keyed by id. One the account cannot read is absent. */
+  private async cloudPagesById(ids: string[], signal?: AbortSignal): Promise<Map<string, any>> {
+    const chunks: string[][] = [];
+    for (let start = 0; start < ids.length; start += V2_MAX_LIMIT) {
+      chunks.push(ids.slice(start, start + V2_MAX_LIMIT));
+    }
+    const pages = await mapChunked(chunks, LOOKUP_CONCURRENCY, (chunk) =>
+      this.readAllV2("/pages", { id: chunk.join(","), limit: V2_MAX_LIMIT }, signal),
+    );
+    return new Map(pages.flat().map((page) => [String(page.id), page]));
+  }
+
+  /** The Cloud counterpart of `GET /content/{id}?expand=version,space,ancestors[,body.storage]`. */
+  private async readCloudContent(
+    id: string,
+    options: { query?: Record<string, V2QueryValue>; signal?: AbortSignal } = {},
+  ): Promise<any> {
+    const found = await this.findCloudContent(id, options.query, options.signal);
+    return this.shapeCloudContent(found, options.signal);
+  }
+
+  /** A v2 item in the v1 shape, with the space key and ancestors it lacks. */
+  private async shapeCloudContent(
+    { kind, item }: { kind: CloudContentKind; item: any },
+    signal?: AbortSignal,
+  ): Promise<any> {
+    const id = String(item.id);
+    const [key, ancestors] = await Promise.all([
+      this.spaceKeyById(String(item.spaceId)),
+      this.cloudAncestors(kind, id, signal),
+    ]);
+    return {
+      id,
+      type: kind,
+      title: item.title,
+      version: { number: item.version?.number, when: item.version?.createdAt },
+      space: { key },
+      ancestors,
+      body: item.body,
+      _links: item._links,
+    };
+  }
+
+  /** A page author as v1 expanded it. An unknown or hidden account keeps the id only. */
+  private cloudUser(accountId: string | undefined): Promise<ConfluenceUser | undefined> {
+    if (!accountId) return Promise.resolve(undefined);
+    let user = this.userCache.get(accountId);
+    if (!user) {
+      const unnamed = { accountId, displayName: "" };
+      user = this.getUser(accountId).then(
+        (found) =>
+          found
+            ? { accountId, displayName: found.displayName ?? "", ...(found.email ? { email: found.email } : {}) }
+            : unnamed,
+        (error) => {
+          this.userCache.delete(accountId);
+          // v1 expanded the name with the page: a transient failure must not blank it.
+          if (error instanceof ConfluenceRequestError && error.status === 403) return unnamed;
+          throw error;
+        },
+      );
+      this.userCache.set(accountId, user);
+    }
+    return user;
+  }
+
+  /** {@link readCloudContent} plus the `history` and `metadata` expansions. */
+  private async readCloudContentDetails(id: string, signal?: AbortSignal): Promise<any> {
+    const found = await this.findCloudContent(
+      id,
+      { "body-format": "storage", "include-labels": "true", "include-properties": "true" },
+      signal,
+    );
+    const { kind, item } = found;
+    // Both arrive with the item, capped: read them again only when cut short.
+    const inline = (list: any): any[] | undefined => (list?.meta?.hasMore ? undefined : (list?.results ?? []));
+    const properties = inline(item.properties);
+    const [content, createdBy, modifiedBy, labels, editor] = await Promise.all([
+      this.shapeCloudContent(found, signal),
+      this.cloudUser(item.authorId),
+      this.cloudUser(item.version?.authorId),
+      inline(item.labels) ?? this.getLabels(id, { signal }),
+      properties
+        ? properties.find((property) => property.key === "editor")?.value
+        : this.cloudProperty(kind, id, "editor", signal),
+    ]);
+    return {
+      ...content,
+      history: {
+        createdBy,
+        createdDate: item.createdAt,
+        lastUpdated: { by: modifiedBy, when: content.version.when },
+      },
+      metadata: { labels: { results: labels }, properties: { editor: { value: editor } } },
+    };
+  }
+
+  private async cloudProperty(
+    kind: CloudContentKind,
+    id: string,
+    key: string,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const data = await this.readV2(`/${kind}s/${id}/properties`, { key }, signal);
+    return (data.results ?? []).find((property: any) => property.key === key)?.value;
+  }
+
+  /** A v2 attachment in the v1 shape `parseAttachmentResponse` reads. */
+  private parseCloudAttachment(item: any, pageId: string): AttachmentInfo {
+    return this.parseAttachmentResponse(
+      {
+        id: item.id,
+        title: item.title,
+        metadata: { mediaType: item.mediaType, comment: item.comment || undefined },
+        extensions: { fileSize: item.fileSize },
+        version: { number: item.version?.number, when: item.version?.createdAt },
+        _links: {
+          base: item._links?.base,
+          webui: item.webuiLink ?? item._links?.webui,
+          download: item.downloadLink ?? item._links?.download,
+        },
+      },
+      pageId,
+    );
+  }
+
   /**
    * Get the current authenticated user.
    * Useful for verifying authentication and connectivity.
@@ -1258,11 +1519,13 @@ export class ConfluenceClient {
     id: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<ConfluencePage & { storage: string }> {
-    const data = (await this.request(`/content/${id}`, {
-      query: { expand: "body.storage,version,space,ancestors" },
-      logBody: "meta-only",
-      signal: options.signal,
-    })) as any;
+    const data = (this.deploymentType === "cloud"
+      ? await this.readCloudContent(id, { query: { "body-format": "storage" }, signal: options.signal })
+      : await this.request(`/content/${id}`, {
+          query: { expand: "body.storage,version,space,ancestors" },
+          logBody: "meta-only",
+          signal: options.signal,
+        })) as any;
 
     return { ...this.parsePageMetadata(data), storage: data.body?.storage?.value ?? "" };
   }
@@ -1289,11 +1552,13 @@ export class ConfluenceClient {
     id: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<ConfluencePage> {
-    const data = await this.request(`/content/${id}`, {
-      query: { expand: "version,space,ancestors" },
-      logBody: "meta-only",
-      signal: options.signal,
-    });
+    const data = this.deploymentType === "cloud"
+      ? await this.readCloudContent(id, { signal: options.signal })
+      : await this.request(`/content/${id}`, {
+          query: { expand: "version,space,ancestors" },
+          logBody: "meta-only",
+          signal: options.signal,
+        });
     return this.parsePageMetadata(data);
   }
 
@@ -1460,11 +1725,13 @@ export class ConfluenceClient {
     pageId: string,
     options: { signal?: AbortSignal } = {}
   ): Promise<Map<string, string>> {
-    const data = (await this.request(`/content/${pageId}`, {
-      query: { expand: "body.export_view,version" },
-      logBody: "meta-only",
-      signal: options.signal,
-    })) as any;
+    const data = (this.deploymentType === "cloud"
+      ? (await this.findCloudContent(pageId, { "body-format": "export_view" }, options.signal, ["page", "blogpost"])).item
+      : await this.request(`/content/${pageId}`, {
+          query: { expand: "body.export_view,version" },
+          logBody: "meta-only",
+          signal: options.signal,
+        })) as any;
     const html: string = data?.body?.export_view?.value ?? "";
     return extractMacroFragments(html);
   }
@@ -1477,23 +1744,25 @@ export class ConfluenceClient {
     id: string,
     options: { signal?: AbortSignal } = {}
   ): Promise<ConfluencePageDetails> {
-    const data = (await this.request(`/content/${id}`, {
-      query: {
-        expand: [
-          "body.storage",
-          "version",
-          "space",
-          "ancestors",
-          "history.lastUpdated",
-          "history.createdBy",
-          "history.createdDate",
-          "metadata.labels",
-          "metadata.properties.editor",
-        ].join(","),
-      },
-      signal: options.signal,
-      logBody: "meta-only",
-    })) as any;
+    const data = (this.deploymentType === "cloud"
+      ? await this.readCloudContentDetails(id, options.signal)
+      : await this.request(`/content/${id}`, {
+        query: {
+          expand: [
+            "body.storage",
+            "version",
+            "space",
+            "ancestors",
+            "history.lastUpdated",
+            "history.createdBy",
+            "history.createdDate",
+            "metadata.labels",
+            "metadata.properties.editor",
+          ].join(","),
+        },
+        signal: options.signal,
+        logBody: "meta-only",
+      })) as any;
 
     // Extract ancestors (array of {id, title} from root to parent)
     const ancestors = Array.isArray(data.ancestors)
@@ -1719,6 +1988,11 @@ export class ConfluenceClient {
    * Get ancestors for a page (from root to parent).
    */
   async getAncestors(pageId: string): Promise<{ id: string; title: string }[]> {
+    if (this.deploymentType === "cloud") {
+      const { kind } = await this.findCloudContent(pageId, undefined, undefined, TREE_KINDS);
+      return this.cloudAncestors(kind, pageId);
+    }
+
     const data = (await this.request(`/content/${pageId}`, {
       query: { expand: "ancestors" },
     })) as any;
@@ -1962,6 +2236,30 @@ export class ConfluenceClient {
     options: { spaceKey?: string; limit?: number; signal?: AbortSignal } = {}
   ): Promise<Array<{ id: string; title: string; spaceKey?: string }>> {
     const { spaceKey, limit = 25, signal } = options;
+    if (this.deploymentType === "cloud") {
+      let spaceId: string | undefined;
+      if (spaceKey) {
+        try {
+          spaceId = String((await this.getSpace(spaceKey, { signal })).id);
+        } catch (error) {
+          // v1 found nothing in an unknown space.
+          if (error instanceof ConfluenceRequestError && error.status === 404) return [];
+          throw error;
+        }
+      }
+      const pages = await this.readAllV2(
+        "/pages",
+        { title, status: ["current"], limit, ...(spaceId ? { "space-id": spaceId } : {}) },
+        signal,
+      );
+      return Promise.all(
+        pages.map(async (page) => ({
+          id: String(page.id),
+          title: page.title as string,
+          spaceKey: spaceKey ?? (await this.spaceKeyById(String(page.spaceId))),
+        })),
+      );
+    }
     const query: Record<string, string | number | undefined> = {
       type: "page",
       title,
@@ -2518,6 +2816,9 @@ export class ConfluenceClient {
     options: { limit?: number; signal?: AbortSignal } = {}
   ): Promise<Array<ConfluencePage & { position: number | null }>> {
     const { limit = 100 } = options;
+    if (this.deploymentType === "cloud") {
+      return this.cloudChildrenWithPosition(parentId, limit, options.signal);
+    }
 
     // Pagination ends only on the absence of `_links.next`; a short page that
     // still carries a next link is NOT the last page (see drainPaginated). The
@@ -2554,15 +2855,43 @@ export class ConfluenceClient {
       }
     );
 
-    // Sort by position (nulls go to end, then alphabetical fallback)
-    return results.sort((a, b) => {
-      if (a.position !== null && b.position !== null) {
-        return a.position - b.position;
-      }
-      if (a.position !== null) return -1;
-      if (b.position !== null) return 1;
-      return a.title.localeCompare(b.title);
-    });
+    return results.sort(compareByPosition);
+  }
+
+  private async cloudChildrenWithPosition(
+    parentId: string,
+    limit: number,
+    signal?: AbortSignal,
+  ): Promise<Array<ConfluencePage & { position: number | null }>> {
+    const { kind, item: parent } = await this.findCloudContent(parentId, undefined, signal, TREE_KINDS);
+    if (kind === "blogpost") return [];
+    const children = (
+      await this.readAllV2(`/${kind}s/${parentId}/direct-children`, { limit }, signal)
+    ).filter((child) => child.type === "page" && (child.status ?? "current") === "current");
+    if (children.length === 0) return [];
+
+    // direct-children carries no version or space.
+    const [above, pages] = await Promise.all([
+      this.cloudAncestors(kind, parentId, signal),
+      this.cloudPagesById(children.map((child) => String(child.id)), signal),
+    ]);
+    const ancestors = [...above, { id: parentId, title: parent.title as string }];
+    const results = await Promise.all(
+      children.map(async (child) => {
+        const page = pages.get(String(child.id));
+        return {
+          id: String(child.id),
+          title: child.title as string,
+          url: undefined,
+          version: page?.version?.number,
+          spaceKey: page ? await this.spaceKeyById(String(page.spaceId)) : undefined,
+          parentId,
+          ancestors,
+          position: child.childPosition ?? null,
+        };
+      }),
+    );
+    return results.sort(compareByPosition);
   }
 
   /**
@@ -2964,10 +3293,7 @@ export class ConfluenceClient {
     key: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<ConfluenceSpace> {
-    const data = (await this.request(`/space/${key}`, {
-      signal: options.signal,
-      logBody: "meta-only",
-    })) as any;
+    const data = await this.readSpace(key, { logBody: "meta-only", signal: options.signal });
     return {
       id: data.id,
       key: data.key,
@@ -2978,6 +3304,24 @@ export class ConfluenceClient {
         : {}),
       url: data._links?.base ? `${data._links.base}${data._links.webui}` : undefined,
     };
+  }
+
+  /**
+   * One space in its v1 shape. Cloud answers 410 Gone to `GET /space/{key}`,
+   * so it filters the space listing instead.
+   */
+  private async readSpace(
+    key: string,
+    options: { query?: Record<string, string>; signal?: AbortSignal; logBody?: "meta-only" },
+  ): Promise<any> {
+    if (this.deploymentType !== "cloud") return this.request(`/space/${key}`, options);
+    const data = (await this.request("/space", {
+      ...options,
+      query: { ...options.query, spaceKey: key },
+    })) as any;
+    const space = data.results?.[0];
+    if (!space) throw new ConfluenceRequestError(404, `Confluence API error (404): no space with key ${key}`, "");
+    return { ...space, _links: { ...space._links, base: data._links?.base } };
   }
 
   /**
@@ -3002,10 +3346,7 @@ export class ConfluenceClient {
     key: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<{ space: ConfluenceSpace; icon: SpaceIcon | null }> {
-    const data = (await this.request(`/space/${key}`, {
-      query: { expand: "icon" },
-      signal: options.signal,
-    })) as any;
+    const data = await this.readSpace(key, { query: { expand: "icon" }, signal: options.signal });
     const space: ConfluenceSpace = {
       id: data.id,
       key: data.key,
@@ -3439,6 +3780,18 @@ export class ConfluenceClient {
     pageId: string,
     options: { limit?: number; signal?: AbortSignal } = {},
   ): Promise<AttachmentInfo[]> {
+    if (this.deploymentType === "cloud") {
+      // v2 rejects more than 250, and lists archived attachments unless told not to.
+      const query = { limit: Math.min(options.limit ?? 100, 250), status: ["current"] };
+      let items: any[];
+      try {
+        items = await this.readAllV2(`/pages/${pageId}/attachments`, query, options.signal);
+      } catch (error) {
+        if (!(error instanceof ConfluenceRequestError) || error.status !== 404) throw error;
+        items = await this.readAllV2(`/blogposts/${pageId}/attachments`, query, options.signal);
+      }
+      return items.map((item) => this.parseCloudAttachment(item, pageId));
+    }
     return drainPaginated<AttachmentInfo>(async (token) => {
       const data = (token === undefined
         ? await this.request(`/content/${pageId}/child/attachment`, {
@@ -3460,6 +3813,10 @@ export class ConfluenceClient {
    * GET /content/{attachmentId}
    */
   async getAttachment(attachmentId: string): Promise<AttachmentInfo> {
+    if (this.deploymentType === "cloud") {
+      const item = await this.readV2(`/attachments/${attachmentId}`);
+      return this.parseCloudAttachment(item, item.pageId ?? item.blogPostId ?? item.customContentId ?? "");
+    }
     const data = (await this.request(`/content/${attachmentId}`, {
       query: { expand: "version,container,metadata.mediaType" },
     })) as any;
@@ -4000,9 +4357,10 @@ export class ConfluenceClient {
    *
    * GET /content/{id}/label
    */
-  async getLabels(pageId: string): Promise<LabelInfo[]> {
+  async getLabels(pageId: string, options: { signal?: AbortSignal } = {}): Promise<LabelInfo[]> {
     const data = (await this.request(`/content/${pageId}/label`, {
       query: { limit: 200 },
+      signal: options.signal,
     })) as any;
 
     const results = Array.isArray(data.results) ? data.results : [];
@@ -4805,11 +5163,7 @@ export class ConfluenceClient {
     // First get current folder to get version number
     const current = await this.getFolder(folderId);
 
-    // Get current version from v1 API
-    const currentContent = (await this.request(`/content/${folderId}`, {
-      query: { expand: "version" },
-    })) as any;
-    const version = (currentContent.version?.number ?? 1) + 1;
+    const version = (await this.getFolderVersion(folderId)) + 1;
 
     // Use v1 content API to update folder title
     const data = (await this.request(`/content/${folderId}`, {
@@ -4963,14 +5317,12 @@ export class ConfluenceClient {
   }
 
   /**
-   * Get folder version using v1 content API.
-   *
-   * The v2 folder API doesn't expose version numbers, so we use the v1 API.
+   * Get folder version: v2 on Cloud, the v1 content API on Data Center.
    */
   async getFolderVersion(folderId: string): Promise<number> {
-    const data = (await this.request(`/content/${folderId}`, {
-      query: { expand: "version" },
-    })) as any;
+    const data = (this.deploymentType === "cloud"
+      ? await this.readV2(`/folders/${folderId}`)
+      : await this.request(`/content/${folderId}`, { query: { expand: "version" } })) as any;
     return data.version?.number ?? 1;
   }
 
@@ -5048,6 +5400,7 @@ export class ConfluenceClient {
     try {
       const data = (await this.request("/user", {
         query: { accountId },
+        logBody: "meta-only",
         signal: options.signal,
       })) as any;
 
@@ -5084,6 +5437,12 @@ export class ConfluenceClient {
     spaceKey: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<string | null> {
+    if (this.deploymentType === "cloud") {
+      const id = await this.getSpaceHomepageId(spaceKey, options);
+      if (!id) return null;
+      const page = await this.readV2(`/pages/${id}`, { "body-format": "storage" }, options.signal);
+      return page.body?.storage?.value ?? null;
+    }
     const data = (await this.request(`/space/${spaceKey}`, {
       query: { expand: "homepage.body.storage" },
       signal: options.signal,
@@ -5397,10 +5756,16 @@ export class ConfluenceClient {
    * @returns 'v2' for new editor, 'v1' for legacy, or null if not set
    */
   async getEditorVersion(pageId: string): Promise<"v2" | "v1" | null> {
-    const data = (await this.request(`/content/${pageId}`, {
-      query: { expand: "metadata.properties.editor" },
-    })) as any;
-    const value = data.metadata?.properties?.editor?.value;
+    let value: unknown;
+    if (this.deploymentType === "cloud") {
+      const { kind } = await this.findCloudContent(pageId);
+      value = await this.cloudProperty(kind, pageId, "editor");
+    } else {
+      const data = (await this.request(`/content/${pageId}`, {
+        query: { expand: "metadata.properties.editor" },
+      })) as any;
+      value = data.metadata?.properties?.editor?.value;
+    }
     if (value === "v2") return "v2";
     if (value === "v1") return "v1";
     return null;

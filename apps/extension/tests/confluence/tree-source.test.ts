@@ -5,6 +5,7 @@ import {
   NOT_ATLASSIAN_HOST_MESSAGE,
   sessionTreeSource,
 } from "../../utils/confluence/tree-source.js";
+import { cloudPageRead } from "../../../../scripts/test-helpers/cloud-v2.js";
 
 /**
  * No HTTP is mocked here. Every response below is a real `Response` instance
@@ -60,6 +61,13 @@ const pageBody = (id: string, title: string, version: number, storage = "<p>hi</
  * `childPosition` values.
  */
 function siteRouter(url: URL): Response {
+  const read = cloudPageRead(url.href, (id) => {
+    const titles: Record<string, string> = { "1": "Root", "2": "Alpha", "3": "Beta" };
+    const versions: Record<string, number> = { "1": 3, "2": 5, "3": 7 };
+    return pageBody(id, titles[id] ?? id, versions[id] ?? 1);
+  });
+  if (read) return read;
+
   const path = url.pathname.replace(`/wiki`, "");
 
   if (path === "/api/v2/pages/1/direct-children") {
@@ -90,14 +98,6 @@ function siteRouter(url: URL): Response {
     const titles: Record<string, string> = { "1": "Root", "2": "Alpha", "3": "Beta" };
     const versions: Record<string, number> = { "1": 3, "2": 5, "3": 7 };
     return json({ id, title: titles[id] ?? id, version: { number: versions[id] ?? 1 } });
-  }
-  const page = path.match(/^\/rest\/api\/content\/(\d+)$/);
-  if (page) {
-    const id = page[1]!;
-    const titles: Record<string, string> = { "1": "Root", "2": "Alpha", "3": "Beta" };
-    const versions: Record<string, number> = { "1": 3, "2": 5, "3": 7 };
-    const body = pageBody(id, titles[id] ?? id, versions[id] ?? 1);
-    return json(body);
   }
   return json({ message: `unrouted ${path}` }, 404);
 }
@@ -130,7 +130,7 @@ describe("sessionTreeSource — session-backed port methods", () => {
     expect(init.credentials).toBe("include");
     expect(init.redirect).toBe("manual");
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
-    expect(calls[0]!.url.startsWith(`${API}/rest/api/content/1`)).toBe(true);
+    expect(calls[0]!.url.startsWith(`${API}/api/v2/pages/1?`)).toBe(true);
   });
 
   it("getChildren carries real UI positions and classifies non-pages honestly", async () => {
@@ -263,10 +263,11 @@ describe("sessionTreeSource — behavior inherited from ConfluenceClient", () =>
     });
     const calls = route((url) => {
       const path = url.pathname.replace("/wiki", "");
-      if (path === "/rest/api/content/1") {
-        return json(pageBody("1", "Root", 3));
+      if (url.searchParams.get("body-format") !== "atlas_doc_format") {
+        const read = cloudPageRead(url.href, () => pageBody("1", "Root", 3));
+        if (read) return read;
       }
-      if (path === "/api/v2/pages/1" && !path.endsWith("/attachments")) {
+      if (path === "/api/v2/pages/1") {
         return json({
           id: "1",
           version: { number: 3 },
@@ -325,7 +326,7 @@ describe("sessionTreeSource — behavior inherited from ConfluenceClient", () =>
 
   it("retries a 429 using the server's Retry-After instead of failing the walk", async () => {
     let attempts = 0;
-    route((url) => {
+    const calls = route((url) => {
       attempts += 1;
       if (attempts === 1) {
         return new Response("", { status: 429, headers: { "Retry-After": "0" } });
@@ -335,7 +336,8 @@ describe("sessionTreeSource — behavior inherited from ConfluenceClient", () =>
 
     const page = await sessionTreeSource(PAGE_URL).getPage("1", {});
     expect(page.title).toBe("Root");
-    expect(attempts).toBe(2);
+    // The rate-limited request is sent again.
+    expect(calls.filter((call) => call.url === calls[0]!.url)).toHaveLength(2);
   });
 });
 

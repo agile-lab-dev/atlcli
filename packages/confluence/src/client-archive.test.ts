@@ -23,8 +23,10 @@ test("archivePage posts to /content/archive, never PUTs the page", async () => {
     const method = init?.method ?? "GET";
     calls.push({ method, path: url.pathname, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
     if (method === "POST") return new Response(JSON.stringify({ id: "task-1" }), { status: 202, headers: { "content-type": "application/json" } });
+    if (url.pathname.includes("/spaces/")) return Response.json({ key: "TEST" });
+    if (url.pathname.endsWith("/ancestors")) return Response.json({ results: [] });
     return new Response(
-      JSON.stringify({ id: "42", title: "Old page", version: { number: 3 }, space: { key: "TEST" }, ancestors: [], body: { storage: { value: "" } } }),
+      JSON.stringify({ id: "42", title: "Old page", status: "current", spaceId: "1", version: { number: 3 }, body: { storage: { value: "" } } }),
       { status: 200, headers: { "content-type": "application/json" } },
     );
   }) as typeof fetch;

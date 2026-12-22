@@ -169,6 +169,10 @@ page-specific path:
 [Spec](./page-name.attachments/spec.pdf)
 ```
 
+Size and placement follow an image in optional braces:
+`{width=760 height=400 align=left layout=align-start}`. `pull` writes `align`
+and `layout` only when they are not `center`; keep them when editing.
+
 `push` uploads new and changed files that the Markdown references. Other
 reference forms, such as `./diagram.png`, are not treated as attachments.
 When a page still references at least one attachment, a tracked attachment

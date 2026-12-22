@@ -35,6 +35,21 @@ Reference images in markdown:
 
 On push, atlcli uploads the image as an attachment and updates the reference.
 
+Size and placement of a synced image follow it in braces:
+
+```markdown
+![Diagram](./page-name.attachments/diagram.png){width=760 align=left layout=align-start}
+```
+
+| Key | Values | Default |
+|-----|--------|---------|
+| `width`, `height` | pixels | the image's own size |
+| `align` | `left`, `center`, `right` | `center` |
+| `layout` | `center`, `align-start`, `align-end`, `wide`, `full-width`, `wrap-left`, `wrap-right` | `center` |
+
+All keys are optional. `pull` writes `align` and `layout` only when they differ
+from the default.
+
 ## Pull Attachments
 
 Attachments are downloaded by default during pull. To skip them:

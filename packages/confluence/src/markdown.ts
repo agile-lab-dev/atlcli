@@ -114,6 +114,7 @@ function isAtlassianUrl(url: string): boolean {
 
 const md = new MarkdownIt({
   html: true,  // Allow HTML passthrough for macro placeholders
+  xhtmlOut: true, // Storage format is XML: `<hr />`, not `<hr>`
   linkify: true,
   breaks: false,
   // No smart quotes or (c)/--/... replacements: the Markdown is a sync copy of
@@ -128,6 +129,36 @@ const md = new MarkdownIt({
 // markdown-it writes `<br />\n`; Confluence keeps that newline as a leading
 // space of the next line (in storage and ADF), so write the break alone.
 md.renderer.rules.hardbreak = () => "<br />";
+
+// Attachment images the text replacement below does not reach: inside `:::`
+// block bodies, and the ./attachments/ paths `docs sync` writes. Working on
+// tokens leaves code, comments and escaped images alone.
+md.core.ruler.push("attachment_image", (state) => {
+  for (const { children } of state.tokens) {
+    children?.forEach((token, i) => {
+      if (token.type !== "image") return;
+      const path = /^\.\/(?:[\w.-]+\.attachments|attachments)\/(.+)$/.exec(String(token.attrGet("src") ?? ""))?.[1];
+      if (!path) return;
+      const next = children[i + 1];
+      const attrs = next?.type === "text"
+        ? /^\{((?:\s*(?:width|height|align|layout)=[^\s}]+)+)\s*\}/.exec(next.content)
+        : null;
+      if (attrs) next!.content = next!.content.slice(attrs[0].length);
+      const alt = state.md.renderer.renderInlineAsText(token.children ?? [], state.md.options, state.env);
+      token.type = "html_inline";
+      token.content = attachmentImageStorage(decodeLinkPath(path), alt, attrs?.[1]);
+    });
+  }
+});
+
+/** markdown-it percent-encodes link targets; a filename is stored as written. */
+function decodeLinkPath(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
 
 /** Macro for ```mermaid fences during the current (synchronous) markdownToStorage call. */
 let activeMermaidMacro: MermaidMacro | undefined;
@@ -221,6 +252,45 @@ export function markdownToStorage(markdown: string, options?: ConversionOptions)
   } finally {
     activeMermaidMacro = previousMermaidMacro;
   }
+}
+
+// `xhtmlOut` does not reach HTML typed in the Markdown: close its void elements
+// too. CDATA and comments are matched first so their text stays as written.
+// Unterminated ones match to the end, which keeps the scan linear.
+// `input` stays open on purpose: only unconverted task checkboxes emit it, and a
+// rejected push beats publishing them without their boxes.
+const VOID_TAGS = "area|base|br|col|embed|hr|img|link|meta|source|track|wbr";
+const VOID_HTML_REGEX = new RegExp(
+  `(<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>|$)|<!--[\\s\\S]*?(?:-->|$))` +
+    // `<br></br>` is one element; a closing tag left alone is matched last.
+    `|<(${VOID_TAGS})(?=[\\s/>])((?:"[^"]*"|'[^']*'|[^'"<>])*)>(?:\\s*</\\2\\s*>)?` +
+    `|</(${VOID_TAGS})\\s*>`,
+  "gi",
+);
+
+function closeVoidElements(html: string): string {
+  return html.replace(VOID_HTML_REGEX, (_, literal?: string, tag?: string, rawAttrs?: string, closing?: string) => {
+    if (literal !== undefined) return literal;
+    // HTML reads a lone `</br>` as a break; other stray closing tags mean nothing.
+    if (!tag) return closing!.toLowerCase() === "br" ? "<br />" : "";
+    let attrs = rawAttrs!.trimEnd();
+    if (attrs.endsWith("/")) attrs = attrs.slice(0, -1).trimEnd();
+    // Images in HTML tables stay `<img data-attachment>` in the Markdown.
+    const attr = (name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(attrs)?.[1];
+    const filename = tag.toLowerCase() === "img" && attr("data-attachment") === "true" && attr("data-filename");
+    if (filename) {
+      const placement = ["align", "layout", "width", "height"]
+        .flatMap((name) => (attr(`data-${name}`) ? [` ac:${name}="${attr(`data-${name}`)}"`] : []))
+        .join("");
+      const alt = attr("alt");
+      return `<ac:image${placement}><ri:attachment ri:filename="${filename}"${alt ? ` ac:alt="${alt}"` : ""} /></ac:image>`;
+    }
+    return `<${tag.toLowerCase()}${attrs} />`;
+  });
+}
+
+function renderStorage(markdown: string): string {
+  return closeVoidElements(md.render(markdown));
 }
 
 function markdownToStorageInner(markdown: string, options?: ConversionOptions): string {
@@ -335,7 +405,7 @@ function markdownToStorageInner(markdown: string, options?: ConversionOptions): 
     const placeholder = `ATLCLIINLINE${placeholderIndex++}X`;
     const normalizedColor = color.trim();
     // Render inner markdown and strip wrapping <p> tags for inline use
-    const innerHtml = md.render(text.trim()).replace(/^<p>|<\/p>\n?$/g, '');
+    const innerHtml = renderStorage(text.trim()).replace(/^<p>|<\/p>\n?$/g, '');
     const html = `<span style="color: ${escapeHtml(normalizedColor)};">${innerHtml}</span>`;
     macros.push({ placeholder, html });
     return placeholder;
@@ -345,7 +415,7 @@ function markdownToStorageInner(markdown: string, options?: ConversionOptions): 
   processed = processed.replace(BG_COLOR_REGEX, (_, color, text) => {
     const placeholder = `ATLCLIINLINE${placeholderIndex++}X`;
     const normalizedColor = color.trim();
-    const innerHtml = md.render(text.trim()).replace(/^<p>|<\/p>\n?$/g, '');
+    const innerHtml = renderStorage(text.trim()).replace(/^<p>|<\/p>\n?$/g, '');
     const html = `<span style="background-color: ${escapeHtml(normalizedColor)};">${innerHtml}</span>`;
     macros.push({ placeholder, html });
     return placeholder;
@@ -371,7 +441,7 @@ function markdownToStorageInner(markdown: string, options?: ConversionOptions): 
     if (borderColorMatch) {
       panelHtml += `\n<ac:parameter ac:name="borderColor">${escapeHtml(borderColorMatch[1])}</ac:parameter>`;
     }
-    panelHtml += `\n<ac:rich-text-body>\n${md.render(trimmedContent).trim()}\n</ac:rich-text-body>\n</ac:structured-macro>`;
+    panelHtml += `\n<ac:rich-text-body>\n${renderStorage(trimmedContent).trim()}\n</ac:rich-text-body>\n</ac:structured-macro>`;
 
     macros.push({ placeholder, html: panelHtml });
     return placeholder;
@@ -393,7 +463,7 @@ function markdownToStorageInner(markdown: string, options?: ConversionOptions): 
     if (hasHidden) {
       excerptHtml += `\n<ac:parameter ac:name="hidden">true</ac:parameter>`;
     }
-    excerptHtml += `\n<ac:rich-text-body>\n${md.render(trimmedContent).trim()}\n</ac:rich-text-body>\n</ac:structured-macro>`;
+    excerptHtml += `\n<ac:rich-text-body>\n${renderStorage(trimmedContent).trim()}\n</ac:rich-text-body>\n</ac:structured-macro>`;
 
     macros.push({ placeholder, html: excerptHtml });
     return placeholder;
@@ -574,7 +644,7 @@ function markdownToStorageInner(markdown: string, options?: ConversionOptions): 
       if (widthMatch) {
         columnHtml += `\n<ac:parameter ac:name="width">${escapeHtml(widthMatch[1])}</ac:parameter>`;
       }
-      columnHtml += `\n<ac:rich-text-body>\n${md.render(columnContent).trim()}\n</ac:rich-text-body>\n</ac:structured-macro>`;
+      columnHtml += `\n<ac:rich-text-body>\n${renderStorage(columnContent).trim()}\n</ac:rich-text-body>\n</ac:structured-macro>`;
       columnsHtml += columnHtml + "\n";
     }
 
@@ -721,7 +791,7 @@ function markdownToStorageInner(markdown: string, options?: ConversionOptions): 
     if (locationMatch) {
       html += `\n<ac:parameter ac:name="location">${escapeHtml(locationMatch[1])}</ac:parameter>`;
     }
-    const innerHtml = md.render(trimmedContent).trim();
+    const innerHtml = renderStorage(trimmedContent).trim();
     html += `\n<ac:rich-text-body>${innerHtml}</ac:rich-text-body>`;
     html += `\n</ac:structured-macro>`;
 
@@ -745,7 +815,7 @@ function markdownToStorageInner(markdown: string, options?: ConversionOptions): 
     if (hasHidden) {
       html += `\n<ac:parameter ac:name="hidden">true</ac:parameter>`;
     }
-    const innerHtml = md.render(trimmedContent).trim();
+    const innerHtml = renderStorage(trimmedContent).trim();
     html += `\n<ac:rich-text-body>${innerHtml}</ac:rich-text-body>`;
     html += `\n</ac:structured-macro>`;
 
@@ -1065,7 +1135,7 @@ function markdownToStorageInner(markdown: string, options?: ConversionOptions): 
       html = `<ac:structured-macro ac:name="expand">
 <ac:parameter ac:name="title">${escapeHtml(expandTitle)}</ac:parameter>
 <ac:rich-text-body>
-${md.render(trimmedContent).trim()}
+${renderStorage(trimmedContent).trim()}
 </ac:rich-text-body>
 </ac:structured-macro>`;
     } else if (PANEL_MACROS.includes(macro)) {
@@ -1077,7 +1147,7 @@ ${md.render(trimmedContent).trim()}
       }
       panelHtml += `
 <ac:rich-text-body>
-${md.render(trimmedContent).trim()}
+${renderStorage(trimmedContent).trim()}
 </ac:rich-text-body>
 </ac:structured-macro>`;
       html = panelHtml;
@@ -1120,35 +1190,11 @@ ${md.render(trimmedContent).trim()}
     }
   );
 
-  // Handle image attachments with size syntax: ![alt](./page.attachments/img.png){width=600}
-  processed = processed.replace(
-    /!\[([^\]]*)\]\(\.\/([\w.-]+\.attachments)\/([^)]+)\)\{([^}]+)\}/g,
-    (_, alt, _attachDir, filename, sizeAttrs) => {
-      const placeholder = `<!--MACRO_PLACEHOLDER_${placeholderIndex++}-->`;
-
-      // Parse size attributes
-      const widthMatch = sizeAttrs.match(/width=(\d+)/);
-      const heightMatch = sizeAttrs.match(/height=(\d+)/);
-
-      let html = `<ac:image`;
-      if (widthMatch) html += ` ac:width="${widthMatch[1]}"`;
-      if (heightMatch) html += ` ac:height="${heightMatch[1]}"`;
-      html += `><ri:attachment ri:filename="${escapeHtml(filename)}"`;
-      if (alt) html += ` ac:alt="${escapeHtml(alt)}"`;
-      html += `/></ac:image>`;
-
-      macros.push({ placeholder, html });
-      return placeholder;
-    }
-  );
-
-  // Handle image attachments: ![alt](./page.attachments/image.png)
-  processed = processed.replace(LOCAL_IMAGE_REGEX, (_, alt, _attachDir, filename) => {
+  // Handle image attachments: ![alt](./page.attachments/img.png){width=600}
+  // `docs sync` writes ./attachments/ paths, so both forms are accepted.
+  processed = processed.replace(LOCAL_IMAGE_REGEX, (_, alt, filename, attrs) => {
     const placeholder = `<!--MACRO_PLACEHOLDER_${placeholderIndex++}-->`;
-    let html = `<ac:image><ri:attachment ri:filename="${escapeHtml(filename)}"`;
-    if (alt) html += ` ac:alt="${escapeHtml(alt)}"`;
-    html += `/></ac:image>`;
-    macros.push({ placeholder, html });
+    macros.push({ placeholder, html: attachmentImageStorage(filename, alt, attrs) });
     return placeholder;
   });
 
@@ -1214,7 +1260,7 @@ ${md.render(trimmedContent).trim()}
   }
 
   // Render markdown
-  let result = md.render(processed);
+  let result = renderStorage(processed);
 
   result = restoreTableLayout(result);
 
@@ -1452,11 +1498,22 @@ const COLOR_REGEX = /\{color:([^}]+)\}([\s\S]*?)\{color\}/gi;
  */
 const BG_COLOR_REGEX = /\{bg:([^}]+)\}([\s\S]*?)\{bg\}/gi;
 
-/**
- * Regex for local attachment image references: ![alt](./path.attachments/image.png)
- * Matches images from .attachments/ directories
- */
-const LOCAL_IMAGE_REGEX = /!\[([^\]]*)\]\(\.\/([\w.-]+\.attachments)\/([^)]+)\)/g;
+/** Local attachment image: ![alt](./page.attachments/image.png){width=600} */
+const LOCAL_IMAGE_REGEX = /!\[([^\]]*)\]\(\.\/(?:[\w.-]+\.attachments)\/([^)]+)\)(?:\{([^}]+)\})?/g;
+
+function attachmentImageStorage(filename: string, alt: string, attrs = ""): string {
+  let html = `<ac:image`;
+  for (const [, name, value] of attrs.matchAll(/(?:^|\s)(align|layout)=([a-z-]+)/g)) {
+    html += ` ac:${name}="${value}"`;
+  }
+  const width = attrs.match(/width=(\d+)/)?.[1];
+  const height = attrs.match(/height=(\d+)/)?.[1];
+  if (width) html += ` ac:width="${width}"`;
+  if (height) html += ` ac:height="${height}"`;
+  html += `><ri:attachment ri:filename="${escapeHtml(filename)}"`;
+  if (alt) html += ` ac:alt="${escapeHtml(alt)}"`;
+  return `${html}/></ac:image>`;
+}
 
 /**
  * Regex for local non-image attachment links: [text](./path.attachments/file.pdf)
@@ -2443,6 +2500,11 @@ function convertStorageElements(storage: string, options?: ConversionOptions): s
       if (alt) attrs += ` alt="${escapeEncoded(alt)}"`;
       if (width) attrs += ` data-width="${width}"`;
       if (height) attrs += ` data-height="${height}"`;
+      // "center" is what Confluence applies when the attribute is absent.
+      for (const name of ["align", "layout"]) {
+        const value = attr(imageAttrs, `ac:${name}`);
+        if (value && value !== "center" && /^[a-z-]+$/.test(value)) attrs += ` data-${name}="${value}"`;
+      }
       return `<img ${attrs} src="./${escapeEncoded(filename)}">`;
     }
   );
@@ -2875,13 +2937,12 @@ export function storageToMarkdown(storage: string, options?: ConversionOptions):
       // Build markdown image with optional size syntax
       let result = `![${alt}](./attachments/${filename})`;
 
-      // Add size attributes if present
-      if (width || height) {
-        const attrs: string[] = [];
-        if (width) attrs.push(`width=${width}`);
-        if (height) attrs.push(`height=${height}`);
-        result += `{${attrs.join(" ")}}`;
-      }
+      // Add size and placement attributes if present
+      const attrs = ["width", "height", "align", "layout"].flatMap((name) => {
+        const value = (node as any).getAttribute?.(`data-${name}`);
+        return value ? [`${name}=${value}`] : [];
+      });
+      if (attrs.length) result += `{${attrs.join(" ")}}`;
 
       return result;
     },

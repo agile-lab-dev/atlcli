@@ -138,7 +138,7 @@ beforeAll(async () => {
         return Response.json({ id: String(5000 + issue.comments.length), body: body.body }, { status: 201 });
       }
 
-      const read = cloudPageRead(req.url, (id) => {
+      const read = req.method !== "GET" ? undefined : cloudPageRead(req.url, (id) => {
         const page = pages.get(id);
         return page && { ...pageJson(page), metadata: { labels: { results: page.labels.map((name) => ({ name })) } } };
       });
@@ -163,13 +163,14 @@ beforeAll(async () => {
         const results = [...pages.values()].filter((p) => p.title === title && (!space || p.space === space)).map(pageJson);
         return Response.json({ results, _links: {} });
       }
-      if (path === "/wiki/rest/api/content" && req.method === "POST") {
+      const v2Page = (p: Page) => ({ id: p.id, title: p.title, spaceId: p.space, version: { number: p.version }, _links: { webui: `/spaces/${p.space}/pages/${p.id}` } });
+      if (path === "/wiki/api/v2/pages" && req.method === "POST") {
         const id = String(nextId++);
-        const page: Page = { id, title: body.title, space: body.space.key, version: 1, storage: body.body.storage.value, labels: [], parentId: body.ancestors?.[0]?.id };
+        const page: Page = { id, title: body.title, space: body.spaceId, version: 1, storage: body.body.value, labels: [], parentId: body.parentId };
         pages.set(id, page);
-        return Response.json(pageJson(page));
+        return Response.json(v2Page(page));
       }
-      if ((m = /^\/wiki\/rest\/api\/content\/(\d+)$/.exec(path))) {
+      if ((m = /^\/wiki\/api\/v2\/pages\/(\d+)$/.exec(path))) {
         const page = pages.get(m[1]!);
         if (!page) return Response.json({ message: "No content found" }, { status: 404 });
         if (req.method === "DELETE") {
@@ -178,9 +179,13 @@ beforeAll(async () => {
         }
         if (req.method === "PUT") {
           if (body.version.number !== page.version + 1) return Response.json({ message: "Version conflict" }, { status: 409 });
-          Object.assign(page, { title: body.title, storage: body.body.storage.value, version: body.version.number });
-          return Response.json(pageJson(page));
+          Object.assign(page, { title: body.title, storage: body.body.value, version: body.version.number });
+          return Response.json(v2Page(page));
         }
+      }
+      if ((m = /^\/wiki\/rest\/api\/content\/(\d+)$/.exec(path)) && req.method === "GET") {
+        const page = pages.get(m[1]!);
+        if (!page) return Response.json({ message: "No content found" }, { status: 404 });
         return Response.json(pageJson(page));
       }
       if ((m = /^\/wiki\/rest\/api\/content\/(\d+)\/label\/([^/]+)$/.exec(path)) && req.method === "DELETE") {
@@ -285,7 +290,7 @@ describe("script run", () => {
       "POST /rest/api/3/issue/ATLCLI-1/transitions",
       "POST /rest/api/3/issue/ATLCLI-2/comment",
       "POST /rest/api/3/issue/ATLCLI-2/transitions",
-      "PUT /wiki/rest/api/content/900",
+      "PUT /wiki/api/v2/pages/900",
       "POST /wiki/rest/api/content/900/label",
     ]);
     expect(issues.get("ATLCLI-1")!.fields.status.name).toBe("Won't Do");

@@ -58,12 +58,15 @@ test("deletePageProperty deletes by id on Cloud and skips an absent key", async 
 });
 
 test("createBlogPost posts a blogpost in storage format", async () => {
-  const calls = stub(() => Response.json({ id: "77", version: { number: 1 } }));
+  const calls = stub((c) => {
+    if (c.path.endsWith("/rest/api/space")) return Response.json({ results: [{ id: 55, key: "DOCSY" }] });
+    if (c.path.endsWith("/api/v2/spaces/55")) return Response.json({ key: "DOCSY" });
+    return Response.json({ id: "77", spaceId: "55", version: { number: 1 } });
+  });
   expect(await new ConfluenceClient(cloud).createBlogPost({ spaceKey: "DOCSY", title: "News", storage: "<p>Hi</p>" })).toEqual({ id: "77", version: 1 });
-  expect(calls[0]).toMatchObject({
-    method: "POST",
-    path: "/wiki/rest/api/content",
-    body: { type: "blogpost", title: "News", space: { key: "DOCSY" }, body: { storage: { value: "<p>Hi</p>", representation: "storage" } } },
+  expect(calls.find((c) => c.method === "POST")).toMatchObject({
+    path: "/wiki/api/v2/blogposts",
+    body: { spaceId: "55", title: "News", body: { representation: "storage", value: "<p>Hi</p>" } },
   });
 });
 

@@ -1274,6 +1274,34 @@ export class ConfluenceClient {
     return data;
   }
 
+  // ============ Cloud content writes (v2) ============
+
+  /** `POST`/`PUT` of a page or blog post, answered in the v1 shape callers read. */
+  private async writeCloudContent(
+    method: "POST" | "PUT",
+    path: string,
+    body: Record<string, unknown>,
+  ): Promise<ConfluencePage> {
+    const data = (await this.requestV2(path, {
+      method,
+      body,
+      // A repeated POST would create a second page.
+      ...(method === "POST" ? { retryServerErrors: false as const } : {}),
+      logBody: "meta-only",
+    })) as any;
+    const id = String(data.id);
+    const type = path.startsWith("/blogposts") ? "blogpost" : "page";
+    return {
+      id,
+      type,
+      title: data.title,
+      url: this.buildWebUrl(data._links?.webui),
+      version: data.version?.number,
+      spaceKey: await this.spaceKeyById(String(data.spaceId)),
+      parentId: data.parentId ? String(data.parentId) : null,
+    };
+  }
+
   // ============ Cloud content reads (v2) ============
   //
   // Cloud answers 410 Gone to some v1 reads: `GET /content`, `/content/{id}`,
@@ -2396,6 +2424,28 @@ export class ConfluenceClient {
     /** `draft` creates an unpublished draft (see publishDraft). Default `current`. */
     status?: "current" | "draft";
   }): Promise<ConfluencePage> {
+    if (this.deploymentType === "cloud") {
+      const type = params.type ?? "page";
+      const { id: spaceId } = await this.readSpace(params.spaceKey, { logBody: "meta-only" });
+      const page = await this.writeCloudContent("POST", `/${type}s`, {
+        spaceId: String(spaceId),
+        status: params.status ?? "current",
+        title: params.title,
+        ...(params.parentId ? { parentId: params.parentId } : {}),
+        body: { representation: "storage", value: params.storage },
+      });
+      // v2 cannot create properties with the content: they follow in their own requests.
+      for (const [key, value] of Object.entries(params.properties ?? {})) {
+        await this.requestV2(`/${type}s/${page.id}/properties`, {
+          method: "POST",
+          retryServerErrors: false,
+          body: { key, value },
+          logBody: "meta-only",
+        });
+      }
+      return { ...page, ancestors: await this.cloudAncestors(type, page.id) };
+    }
+
     const body: any = {
       type: params.type ?? "page",
       ...(params.status ? { status: params.status } : {}),
@@ -2593,20 +2643,10 @@ export class ConfluenceClient {
     if (existing) await this.requestV2(`/pages/${pageId}/properties/${existing.id}`, { method: "DELETE", logBody: "meta-only" });
   }
 
-  /** Creates a blog post in a space (v1, Cloud and Data Center). */
+  /** Creates a blog post in a space. */
   async createBlogPost(params: { spaceKey: string; title: string; storage: string }): Promise<{ id: string; version: number }> {
-    const data = (await this.request("/content", {
-      method: "POST",
-      body: {
-        type: "blogpost",
-        title: params.title,
-        space: { key: params.spaceKey },
-        body: { storage: { value: params.storage, representation: "storage" } },
-      },
-      retryServerErrors: false,
-      logBody: "meta-only",
-    })) as any;
-    return { id: String(data.id), version: data.version?.number ?? 1 };
+    const { id, version } = await this.createPage({ ...params, type: "blogpost" });
+    return { id: String(id), version: version ?? 1 };
   }
 
   /**
@@ -2693,6 +2733,15 @@ export class ConfluenceClient {
     /** Must match the existing content type (Confluence rejects a mismatch). Default `page`. */
     type?: string;
   }): Promise<ConfluencePage> {
+    if (this.deploymentType === "cloud") {
+      return this.writeCloudContent("PUT", `/${params.type ?? "page"}s/${params.id}`, {
+        id: params.id,
+        status: "current",
+        title: params.title,
+        version: { number: params.version },
+        body: { representation: "storage", value: params.storage },
+      });
+    }
     const data = (await this.request(`/content/${params.id}`, {
       method: "PUT",
       body: {
@@ -2730,6 +2779,15 @@ export class ConfluenceClient {
     title: string;
     storage: string;
   }): Promise<ConfluencePage> {
+    if (this.deploymentType === "cloud") {
+      return this.writeCloudContent("PUT", `/${params.type}s/${params.id}`, {
+        id: params.id,
+        status: "current",
+        title: params.title,
+        version: { number: 1 },
+        body: { representation: "storage", value: params.storage },
+      });
+    }
     const data = (await this.request(`/content/${params.id}`, {
       method: "PUT",
       query: { status: "draft" },
@@ -2752,6 +2810,8 @@ export class ConfluenceClient {
    * PUT /content/{id} with new ancestors array
    */
   async movePage(pageId: string, newParentId: string): Promise<ConfluencePage> {
+    if (this.deploymentType === "cloud") return this.movePageToPosition(pageId, "append", newParentId);
+
     // Get current page to preserve title and get version
     const current = await this.getPage(pageId);
 
@@ -3066,6 +3126,11 @@ export class ConfluenceClient {
    * DELETE /content/{id}
    */
   async deletePage(pageId: string): Promise<void> {
+    if (this.deploymentType === "cloud") {
+      const { kind } = await this.findCloudContent(pageId, undefined, undefined, ["page", "blogpost"]);
+      await this.requestV2(`/${kind}s/${pageId}`, { method: "DELETE" });
+      return;
+    }
     await this.request(`/content/${pageId}`, {
       method: "DELETE",
     });

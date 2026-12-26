@@ -2,6 +2,27 @@
 
 All notable changes to atlcli will be documented in this file.
 
+## [2026.12.103] - 2026-12-26
+
+### Bug Fixes
+
+- **confluence:** Push valid XHTML and keep image placement ([0bf6872](https://github.com/agile-lab-dev/atlcli/commit/0bf6872c08795aae676cff9287ceacf379d92c29))
+- **confluence:** Use v2 content writes on Cloud ([e5a8541](https://github.com/agile-lab-dev/atlcli/commit/e5a8541cfd7d61ecd35001872e8a2d4b58e1a82b))
+
+### Miscellaneous
+
+- **confluence:** Refresh api report ([5d55857](https://github.com/agile-lab-dev/atlcli/commit/5d55857dcf71b909300bd3b9d6015c96b2f156a9))
+
+### Testing
+
+- **cli:** Mock v2 writes in the built shell e2e ([6aebac6](https://github.com/agile-lab-dev/atlcli/commit/6aebac6b75780e014ac591882b39beb0f034bde4))
+
+### Thanks
+
+A big thank you to everyone who helped shape this release 🙏
+
+- [@tmnd1991](https://github.com/tmnd1991) — PRs #6, #7, #8
+
 ## [2026.12.102] - 2026-12-22
 
 ### Bug Fixes

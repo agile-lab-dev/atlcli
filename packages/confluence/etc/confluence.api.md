@@ -862,6 +862,7 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private writeCloudContent;
     private readV2;
     private readAllV2;
     private findCloudContent;
@@ -4461,6 +4462,7 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private writeCloudContent;
     private readV2;
     private readAllV2;
     private findCloudContent;
@@ -8060,6 +8062,7 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private writeCloudContent;
     private readV2;
     private readAllV2;
     private findCloudContent;
@@ -11354,6 +11357,7 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private writeCloudContent;
     private readV2;
     private readAllV2;
     private findCloudContent;
@@ -15220,6 +15224,7 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private writeCloudContent;
     private readV2;
     private readAllV2;
     private findCloudContent;
@@ -17999,6 +18004,7 @@ export declare class ConfluenceClient {
     private fetchWithRetry;
     private request;
     private requestV2;
+    private writeCloudContent;
     private readV2;
     private readAllV2;
     private findCloudContent;

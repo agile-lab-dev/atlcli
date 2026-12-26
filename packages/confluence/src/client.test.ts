@@ -585,7 +585,7 @@ describe("ConfluenceClient", () => {
         );
       }) as unknown as typeof fetch;
 
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       const result = await client.createPage({
         spaceKey: "TEST",
         title: "New Page",
@@ -605,7 +605,7 @@ describe("ConfluenceClient", () => {
         calls++;
         return Promise.resolve(new Response("ambiguous creation", { status: 503 }));
       }) as unknown as typeof fetch;
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       await expect(client.createPage({ spaceKey: "TEST", title: "Recovery", storage: "<p>body</p>" })).rejects.toThrow("503");
       expect(calls).toBe(1);
     });
@@ -616,7 +616,7 @@ describe("ConfluenceClient", () => {
         requests.push({ body: JSON.parse(options.body as string), method: options.method });
         return Promise.resolve(new Response(JSON.stringify({ id: "456", version: { number: 1 } }), { status: 200 }));
       }) as unknown as typeof fetch;
-      const client = new ConfluenceClient(mockProfile);
+      const client = new ConfluenceClient({ ...mockProfile, deploymentType: "data-center" });
       await client.createPage({ spaceKey: "TEST", title: "Recovery", storage: "<p>body</p>",
         properties: { "atlcli-vfs-creation": { token: "test-token" } } });
       expect(requests).toHaveLength(1);

@@ -195,3 +195,46 @@ describe("Cloud content reads", () => {
     await expect(new ConfluenceClient(profile).getPage("3")).rejects.toThrow("deprecated endpoint");
   });
 });
+
+describe("Cloud content writes", () => {
+  /** Answer v2 writes; any v1 content write answers 410. */
+  function record(): { method: string; path: string; body: any }[] {
+    const calls: { method: string; path: string; body: any }[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname.replace(/^\/wiki/, "");
+      const method = init?.method ?? "GET";
+      calls.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (path.startsWith("/rest/api/content") && !path.includes("/move/")) return Response.json(GONE, { status: 410 });
+      if (method === "DELETE") return new Response(null, { status: 204 });
+      if (path === "/rest/api/space") return Response.json({ results: [{ id: 55, key: "DOC" }] });
+      if (path === "/api/v2/spaces/55") return Response.json({ id: "55", key: "DOC" });
+      if (path.endsWith("/ancestors")) return Response.json({ results: [] });
+      return Response.json(page("3", "Leaf"));
+    }) as typeof fetch;
+    return calls;
+  }
+  const writes = (calls: ReturnType<typeof record>) =>
+    calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`);
+
+  test("create, update, delete and move avoid the removed v1 endpoints", async () => {
+    const calls = record();
+    const client = new ConfluenceClient(profile);
+    const created = await client.createPage({ spaceKey: "DOC", title: "Leaf", storage: "<p>x</p>", parentId: "1" });
+    const updated = await client.updatePage({ id: "3", title: "Leaf", storage: "<p>y</p>", version: 8 });
+    await client.deletePage("3");
+    await client.movePage("3", "1");
+
+    expect(created).toMatchObject({ id: "3", spaceKey: "DOC", version: 7 });
+    expect(updated.spaceKey).toBe("DOC");
+    expect(writes(calls)).toEqual([
+      "POST /api/v2/pages",
+      "PUT /api/v2/pages/3",
+      "DELETE /api/v2/pages/3",
+      "PUT /rest/api/content/3/move/append/1",
+    ]);
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({
+      version: { number: 8 },
+      body: { representation: "storage", value: "<p>y</p>" },
+    });
+  });
+});

@@ -84,7 +84,7 @@ beforeAll(() => {
           .map(page => ({ id: page.id, title: page.title, spaceId: "1", parentId: null, version: { number: 1 } })), _links: {} });
       }
       // Single-page reads; the listings below stay this fixture's own.
-      const read = !path.endsWith("/api/v2/pages") && cloudPageRead(request.url, (id) => {
+      const read = request.method === "GET" && !path.endsWith("/api/v2/pages") && cloudPageRead(request.url, (id) => {
         const page = PAGES.get(id);
         return page && {
           id,
@@ -137,6 +137,26 @@ beforeAll(() => {
           _links: {},
         });
       }
+      // Cloud writes are v2; v1 content writes answer 410 and are not mapped here.
+      const answer = (page: StandInPage) => Response.json({ id: page.id, title: page.title, spaceId: "1",
+        parentId: page.parentId, version: { number: page.version ?? 1 }, _links: { webui: `/spaces/DOCSY/pages/${page.id}` } });
+      if (path.endsWith("/api/v2/pages") && request.method === "POST") {
+        const input = await request.json() as { title: string; parentId: string; body: { value: string } };
+        const id = String(Math.max(...[...PAGES.keys()].map(Number)) + 1);
+        const page = { id, title: input.title, parentId: input.parentId, storage: input.body.value, version: 1 };
+        PAGES.set(id, page);
+        return answer(page);
+      }
+      if (/\/api\/v2\/pages\/\d+\/properties$/.test(path)) return Response.json({ results: [], _links: {} });
+      const written = /\/api\/v2\/pages\/(\d+)$/.exec(path);
+      if (written && request.method === "PUT") {
+        const page = PAGES.get(written[1]!);
+        if (!page) return new Response("{}", { status: 404 });
+        const update = await request.json() as { title: string; version: { number: number }; body: { value: string } };
+        if (update.version.number !== (page.version ?? 1) + 1) return new Response("conflict", { status: 409 });
+        page.title = update.title; page.storage = update.body.value; page.version = update.version.number;
+        return answer(page);
+      }
       if (path.endsWith("/api/v2/pages")) {
         const ids = (url.searchParams.get("id") ?? "").split(",").filter(Boolean);
         const withBody = url.searchParams.get("body-format") === "storage";
@@ -157,23 +177,10 @@ beforeAll(() => {
           _links: {},
         });
       }
-      if (path.endsWith("/rest/api/content") && request.method === "POST") {
-        const input = await request.json() as { title: string; ancestors: { id: string }[]; body: { storage: { value: string } } };
-        const id = String(Math.max(...[...PAGES.keys()].map(Number)) + 1);
-        const page = { id, title: input.title, parentId: input.ancestors[0]!.id, storage: input.body.storage.value, version: 1 };
-        PAGES.set(id, page);
-        return Response.json({ ...page, version: { number: 1 }, space: { key: "DOCSY" }, ancestors: input.ancestors,
-          _links: { base: url.origin, webui: `/spaces/DOCSY/pages/${id}` } });
-      }
       const content = /\/rest\/api\/content\/(\d+)$/.exec(path);
       if (content) {
         const page = PAGES.get(content[1]!);
         if (!page) return new Response("{}", { status: 404 });
-        if (request.method === "PUT") {
-          const update = await request.json() as { title: string; version: { number: number }; body: { storage: { value: string } } };
-          if (update.version.number !== (page.version ?? 1) + 1) return new Response("conflict", { status: 409 });
-          page.title = update.title; page.storage = update.body.storage.value; page.version = update.version.number;
-        }
         return Response.json({
           id: page.id,
           title: page.title,
